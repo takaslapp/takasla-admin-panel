@@ -42,7 +42,14 @@ const ERRORS: Record<string, string> = {
   reason_required: "Gerekçe en az 3 karakter olmalı.",
   user_not_found: "Kullanıcı bulunamadı.",
   insufficient_balance: "Kullanıcının bakiyesi bu kadar düşmeye yetmiyor.",
+  disabled: "Bakiye düzenleme geçici olarak kapalı.",
 };
+
+/**
+ * Uygulamanın bakiyeyi nerede tuttuğu netleşene kadar panelden bakiye değiştirilmez.
+ * (Panel yanlış kaynağı okuyordu: uygulamada 60 TP görünen hesap panelde 40 TP görünüyordu.)
+ */
+export const WALLET_ADJUST_ENABLED = false;
 
 /** Veritabanı fonksiyonları henüz kurulmamışsa gösterilecek açıklama */
 export const SETUP_MISSING =

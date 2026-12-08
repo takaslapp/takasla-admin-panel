@@ -1,4 +1,13 @@
-import { AlertTriangle, ChevronRight, Coins, Minus, Plus, RefreshCw, ShoppingBag, Wallet } from "lucide-react";
+import {
+  AlertTriangle,
+  ChevronRight,
+  Coins,
+  Minus,
+  Plus,
+  RefreshCw,
+  ShoppingBag,
+  Wallet,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { logAdminAction } from "@/lib/audit";
@@ -7,6 +16,7 @@ import { sendListingNotificationPush } from "@/lib/fcm";
 import { cn } from "@/lib/utils";
 import {
   ADJUST_REASONS,
+  WALLET_ADJUST_ENABLED,
   adjustWallet,
   fetchWalletInfo,
   fetchWalletOverview,
@@ -18,7 +28,16 @@ import {
   type WalletTx,
 } from "@/lib/wallet";
 import { AdminShell } from "./admin-shell";
-import { Badge, Callout, EmptyState, FilterTabs, SearchField, SectionLabel, SelectField, TextAreaField } from "./ui/kit";
+import {
+  Badge,
+  Callout,
+  EmptyState,
+  FilterTabs,
+  SearchField,
+  SectionLabel,
+  SelectField,
+  TextAreaField,
+} from "./ui/kit";
 import { Button } from "./ui/button";
 import { Sheet } from "./ui/sheet";
 import { UserAvatar } from "./user-detail-sheet";
@@ -98,7 +117,8 @@ export function WalletPage() {
     }
     const t = (s: string | null) => (s ? new Date(s).getTime() : 0);
     return [...list].sort((a, b) => {
-      if (sort === "purchased") return b.purchased_total - a.purchased_total || b.balance - a.balance;
+      if (sort === "purchased")
+        return b.purchased_total - a.purchased_total || b.balance - a.balance;
       if (sort === "activity") return t(b.last_activity_at) - t(a.last_activity_at);
       return b.balance - a.balance || b.purchased_total - a.purchased_total;
     });
@@ -108,11 +128,16 @@ export function WalletPage() {
     const query = q.trim().toLowerCase().replace(/^@/, "");
     if (!query) return purchases;
     return purchases.filter((p) =>
-      `${p.full_name ?? ""} ${p.username ?? ""} ${p.title ?? ""} ${p.user_id}`.toLowerCase().includes(query),
+      `${p.full_name ?? ""} ${p.username ?? ""} ${p.title ?? ""} ${p.user_id}`
+        .toLowerCase()
+        .includes(query),
     );
   }, [purchases, q]);
 
-  const selected = useMemo(() => rows.find((r) => r.user_id === selectedId) ?? null, [rows, selectedId]);
+  const selected = useMemo(
+    () => rows.find((r) => r.user_id === selectedId) ?? null,
+    [rows, selectedId],
+  );
 
   const tabs = [
     { value: "balances" as const, label: "Bakiyeler", count: rows.length },
@@ -138,9 +163,22 @@ export function WalletPage() {
         ) : null}
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatTile icon={Coins} label="Dolaşımdaki bakiye" value={formatTP(stats.circulating)} hint={`${stats.withBalance} kullanıcıda bakiye var`} />
-          <StatTile icon={ShoppingBag} label="Satın alan kullanıcı" value={stats.buyers.toLocaleString("tr-TR")} />
-          <StatTile icon={Wallet} label="Toplam satın alınan" value={formatTP(stats.purchasedTotal)} />
+          <StatTile
+            icon={Coins}
+            label="Dolaşımdaki bakiye"
+            value={formatTP(stats.circulating)}
+            hint={`${stats.withBalance} kullanıcıda bakiye var`}
+          />
+          <StatTile
+            icon={ShoppingBag}
+            label="Satın alan kullanıcı"
+            value={stats.buyers.toLocaleString("tr-TR")}
+          />
+          <StatTile
+            icon={Wallet}
+            label="Toplam satın alınan"
+            value={formatTP(stats.purchasedTotal)}
+          />
           <StatTile
             icon={ShoppingBag}
             label="Son 30 gün satın alım"
@@ -148,6 +186,13 @@ export function WalletPage() {
             hint={formatTP(stats.recentTotal)}
           />
         </div>
+
+        {!WALLET_ADJUST_ENABLED ? (
+          <Callout tone="warn" icon={AlertTriangle}>
+            Bakiyeler kontrol ediliyor: buradaki bakiye uygulamadakiyle uyuşmayabilir. Satın alım
+            listesi doğrudur.
+          </Callout>
+        ) : null}
 
         {info ? (
           <p className="px-1 text-xs text-muted">
@@ -164,7 +209,12 @@ export function WalletPage() {
         <FilterTabs items={tabs} value={tab} onChange={setTab} ariaLabel="TakasPara görünümü" />
 
         <div className="flex flex-col gap-2 sm:flex-row">
-          <SearchField value={q} onChange={setQ} placeholder="İsim, @kullanıcı adı veya ID" className="sm:flex-1" />
+          <SearchField
+            value={q}
+            onChange={setQ}
+            placeholder="İsim, @kullanıcı adı veya ID"
+            className="sm:flex-1"
+          />
           {tab === "balances" ? (
             <>
               <SelectField
@@ -211,13 +261,17 @@ export function WalletPage() {
                       >
                         <UserAvatar user={avatarOf(r)} />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-semibold text-ink">{displayName(r)}</span>
+                          <span className="block truncate text-sm font-semibold text-ink">
+                            {displayName(r)}
+                          </span>
                           <span className="block truncate text-xs text-muted">
                             {handleOf(r.username)}
                             {r.purchase_count > 0 ? ` · ${r.purchase_count} satın alım` : ""}
                           </span>
                         </span>
-                        <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">{formatTP(r.balance)}</span>
+                        <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
+                          {formatTP(r.balance)}
+                        </span>
                         <ChevronRight className="size-4 shrink-0 text-muted" />
                       </button>
                     </li>
@@ -229,7 +283,9 @@ export function WalletPage() {
                       <th className="px-4 py-2.5 font-medium">Kullanıcı</th>
                       <th className="w-32 px-2 py-2.5 text-right font-medium">Bakiye</th>
                       <th className="w-36 px-2 py-2.5 text-right font-medium">Satın aldığı</th>
-                      <th className="hidden w-40 px-2 py-2.5 font-medium lg:table-cell">Son satın alım</th>
+                      <th className="hidden w-40 px-2 py-2.5 font-medium lg:table-cell">
+                        Son satın alım
+                      </th>
                       <th className="w-10 px-2 py-2.5" />
                     </tr>
                   </thead>
@@ -245,11 +301,15 @@ export function WalletPage() {
                             <UserAvatar user={avatarOf(r)} />
                             <div className="min-w-0">
                               <p className="truncate font-medium text-ink">{displayName(r)}</p>
-                              <p className="truncate font-mono text-xs text-muted">{handleOf(r.username)}</p>
+                              <p className="truncate font-mono text-xs text-muted">
+                                {handleOf(r.username)}
+                              </p>
                             </div>
                           </div>
                         </td>
-                        <td className="px-2 py-3 text-right font-semibold tabular-nums text-ink">{formatTP(r.balance)}</td>
+                        <td className="px-2 py-3 text-right font-semibold tabular-nums text-ink">
+                          {formatTP(r.balance)}
+                        </td>
                         <td className="px-2 py-3 text-right tabular-nums text-muted">
                           {r.purchase_count > 0 ? (
                             <>
@@ -273,7 +333,11 @@ export function WalletPage() {
               </>
             )
           ) : visiblePurchases.length === 0 ? (
-            <EmptyState icon={ShoppingBag} title="Satın alım yok" hint="Google Play üzerinden yapılan TakasPara satın alımları burada görünür." />
+            <EmptyState
+              icon={ShoppingBag}
+              title="Satın alım yok"
+              hint="Google Play üzerinden yapılan TakasPara satın alımları burada görünür."
+            />
           ) : (
             <ul className="divide-y divide-line">
               {visiblePurchases.map((p) => (
@@ -287,12 +351,16 @@ export function WalletPage() {
                       <ShoppingBag className="size-4" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-ink">{displayName(p)}</span>
+                      <span className="block truncate text-sm font-semibold text-ink">
+                        {displayName(p)}
+                      </span>
                       <span className="block truncate text-xs text-muted">
                         {p.title || "Satın alım"} · {formatDateTime(p.created_at)}
                       </span>
                     </span>
-                    <span className="shrink-0 text-sm font-semibold tabular-nums text-forest">{formatTP(p.amount, true)}</span>
+                    <span className="shrink-0 text-sm font-semibold tabular-nums text-forest">
+                      {formatTP(p.amount, true)}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -337,7 +405,9 @@ function StatTile({
         <Icon className="size-3.5 shrink-0" />
         <span className="truncate">{label}</span>
       </p>
-      <p className="mt-1 truncate text-lg font-semibold tabular-nums text-ink sm:text-xl">{value}</p>
+      <p className="mt-1 truncate text-lg font-semibold tabular-nums text-ink sm:text-xl">
+        {value}
+      </p>
       {hint ? <p className="truncate text-[11px] text-muted">{hint}</p> : null}
     </div>
   );
@@ -409,7 +479,8 @@ function WalletUserSheet({
       if (notify) {
         await sendListingNotificationPush({
           userId: row.user_id,
-          title: signed > 0 ? `Hesabına ${parsed} TakasPara eklendi` : "TakasPara bakiyen güncellendi",
+          title:
+            signed > 0 ? `Hesabına ${parsed} TakasPara eklendi` : "TakasPara bakiyen güncellendi",
           body:
             signed > 0
               ? `${reason.trim()}\nYeni bakiyen: ${formatTP(res.after)}`
@@ -442,10 +513,15 @@ function WalletUserSheet({
       title={
         row ? (
           <span className="flex items-center gap-3">
-            <UserAvatar user={avatarOf(row)} className="size-10 shrink-0 rounded-full bg-shell object-cover ring-1 ring-line" />
+            <UserAvatar
+              user={avatarOf(row)}
+              className="size-10 shrink-0 rounded-full bg-shell object-cover ring-1 ring-line"
+            />
             <span className="min-w-0">
               <span className="block truncate">{displayName(row)}</span>
-              <span className="block truncate font-mono text-xs font-normal text-muted">{handleOf(row.username)}</span>
+              <span className="block truncate font-mono text-xs font-normal text-muted">
+                {handleOf(row.username)}
+              </span>
             </span>
           </span>
         ) : (
@@ -462,7 +538,9 @@ function WalletUserSheet({
             </div>
             <div className="rounded-xl border border-line p-3">
               <p className="text-[11px] text-muted">Satın aldığı</p>
-              <p className="text-sm font-semibold tabular-nums text-ink">{formatTP(row.purchased_total)}</p>
+              <p className="text-sm font-semibold tabular-nums text-ink">
+                {formatTP(row.purchased_total)}
+              </p>
               <p className="text-[11px] text-muted">{row.purchase_count} işlem</p>
             </div>
             <div className="rounded-xl border border-line p-3">
@@ -471,128 +549,141 @@ function WalletUserSheet({
             </div>
           </div>
 
+          {!WALLET_ADJUST_ENABLED ? (
+            <Callout tone="warn" icon={AlertTriangle}>
+              Bakiye düzenleme geçici olarak kapalı. Paneldeki bakiye uygulamadakiyle uyuşmayabilir;
+              aşağıdaki hareketler doğrudur.
+            </Callout>
+          ) : null}
+
           {/* BAKİYE DÜZENLE */}
-          <div className="space-y-3 rounded-2xl border border-line p-4">
-            <SectionLabel className="mb-0">Bakiye düzenle</SectionLabel>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("add");
-                  setReason("");
-                }}
-                aria-pressed={mode === "add"}
-                className={cn(
-                  "flex h-10 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium",
-                  mode === "add" ? "border-forest bg-forest text-card" : "border-line bg-card text-ink hover:bg-shell",
-                )}
-              >
-                <Plus className="size-4" /> Ekle
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("remove");
-                  setReason("");
-                }}
-                aria-pressed={mode === "remove"}
-                className={cn(
-                  "flex h-10 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium",
-                  mode === "remove" ? "border-bad bg-bad text-white" : "border-line bg-card text-ink hover:bg-shell",
-                )}
-              >
-                <Minus className="size-4" /> Düş
-              </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="wallet-amount" className="block text-sm font-medium text-ink">
-                Miktar (TP) <span className="text-bad">*</span>
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  id="wallet-amount"
-                  inputMode="numeric"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
-                  placeholder="0"
-                  className="h-10 w-28 rounded-xl border border-line bg-card px-3 text-sm tabular-nums text-ink outline-none focus:border-forest focus:ring-2 focus:ring-forest/15"
-                />
-                {[10, 25, 50, 100].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setAmount(String(n))}
-                    className="h-10 rounded-xl border border-line bg-card px-3 text-xs font-medium text-ink hover:bg-shell"
-                  >
-                    {n}
-                  </button>
-                ))}
+          {WALLET_ADJUST_ENABLED ? (
+            <div className="space-y-3 rounded-2xl border border-line p-4">
+              <SectionLabel className="mb-0">Bakiye düzenle</SectionLabel>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("add");
+                    setReason("");
+                  }}
+                  aria-pressed={mode === "add"}
+                  className={cn(
+                    "flex h-10 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium",
+                    mode === "add"
+                      ? "border-forest bg-forest text-card"
+                      : "border-line bg-card text-ink hover:bg-shell",
+                  )}
+                >
+                  <Plus className="size-4" /> Ekle
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("remove");
+                    setReason("");
+                  }}
+                  aria-pressed={mode === "remove"}
+                  className={cn(
+                    "flex h-10 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium",
+                    mode === "remove"
+                      ? "border-bad bg-bad text-white"
+                      : "border-line bg-card text-ink hover:bg-shell",
+                  )}
+                >
+                  <Minus className="size-4" /> Düş
+                </button>
               </div>
-              {valid ? (
-                <p className={cn("text-xs", tooLow ? "text-bad" : "text-muted")}>
-                  {tooLow
-                    ? `Bakiye yetersiz: en fazla ${formatTP(row.balance)} düşülebilir.`
-                    : `Yeni bakiye: ${formatTP(after)}`}
-                </p>
-              ) : null}
-            </div>
 
-            <div>
-              <p className="mb-1.5 text-xs font-medium text-muted">Hazır gerekçeler</p>
-              <div className="flex flex-wrap gap-1.5">
-                {reasons.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setReason(r)}
-                    className={cn(
-                      "rounded-lg border px-2.5 py-1.5 text-left text-xs",
-                      reason === r
-                        ? "border-forest bg-forest text-card"
-                        : "border-line bg-card text-ink/80 hover:border-forest/40 hover:bg-shell",
-                    )}
-                  >
-                    {r}
-                  </button>
-                ))}
+              <div className="space-y-1.5">
+                <label htmlFor="wallet-amount" className="block text-sm font-medium text-ink">
+                  Miktar (TP) <span className="text-bad">*</span>
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    id="wallet-amount"
+                    inputMode="numeric"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
+                    placeholder="0"
+                    className="h-10 w-28 rounded-xl border border-line bg-card px-3 text-sm tabular-nums text-ink outline-none focus:border-forest focus:ring-2 focus:ring-forest/15"
+                  />
+                  {[10, 25, 50, 100].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setAmount(String(n))}
+                      className="h-10 rounded-xl border border-line bg-card px-3 text-xs font-medium text-ink hover:bg-shell"
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+                {valid ? (
+                  <p className={cn("text-xs", tooLow ? "text-bad" : "text-muted")}>
+                    {tooLow
+                      ? `Bakiye yetersiz: en fazla ${formatTP(row.balance)} düşülebilir.`
+                      : `Yeni bakiye: ${formatTP(after)}`}
+                  </p>
+                ) : null}
               </div>
-            </div>
-            <TextAreaField
-              id="wallet-reason"
-              label="Gerekçe"
-              required
-              value={reason}
-              onChange={setReason}
-              rows={2}
-              maxLength={300}
-              hint="Kullanıcının cüzdan geçmişinde ve işlem kaydında görünür."
-            />
-            <label className="flex items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={notify}
-                onChange={(e) => setNotify(e.target.checked)}
-                className="size-4 accent-forest"
+
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted">Hazır gerekçeler</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {reasons.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setReason(r)}
+                      className={cn(
+                        "rounded-lg border px-2.5 py-1.5 text-left text-xs",
+                        reason === r
+                          ? "border-forest bg-forest text-card"
+                          : "border-line bg-card text-ink/80 hover:border-forest/40 hover:bg-shell",
+                      )}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <TextAreaField
+                id="wallet-reason"
+                label="Gerekçe"
+                required
+                value={reason}
+                onChange={setReason}
+                rows={2}
+                maxLength={300}
+                hint="Kullanıcının cüzdan geçmişinde ve işlem kaydında görünür."
               />
-              Kullanıcıya bildirim gönder
-            </label>
-            <Button
-              variant={mode === "add" ? "primary" : "destructive"}
-              size="md"
-              className="w-full"
-              disabled={!valid || tooLow || busy || reason.trim().length < 3}
-              onClick={() => void submit()}
-            >
-              {busy
-                ? "İşleniyor…"
-                : valid
-                  ? mode === "add"
-                    ? `${parsed} TP ekle`
-                    : `${parsed} TP düş`
-                  : "Miktar gir"}
-            </Button>
-          </div>
+              <label className="flex items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  checked={notify}
+                  onChange={(e) => setNotify(e.target.checked)}
+                  className="size-4 accent-forest"
+                />
+                Kullanıcıya bildirim gönder
+              </label>
+              <Button
+                variant={mode === "add" ? "primary" : "destructive"}
+                size="md"
+                className="w-full"
+                disabled={!valid || tooLow || busy || reason.trim().length < 3}
+                onClick={() => void submit()}
+              >
+                {busy
+                  ? "İşleniyor…"
+                  : valid
+                    ? mode === "add"
+                      ? `${parsed} TP ekle`
+                      : `${parsed} TP düş`
+                    : "Miktar gir"}
+              </Button>
+            </div>
+          ) : null}
 
           {/* GEÇMİŞ */}
           <div>
@@ -614,7 +705,9 @@ function WalletUserSheet({
                         {t.type === "admin_adjustment" ? <Badge tone="info">Yönetici</Badge> : null}
                       </p>
                       {t.description ? (
-                        <p className="break-words text-xs text-muted whitespace-pre-wrap">{t.description}</p>
+                        <p className="break-words text-xs text-muted whitespace-pre-wrap">
+                          {t.description}
+                        </p>
                       ) : null}
                       <p className="text-[11px] text-muted">{formatDateTime(t.created_at)}</p>
                     </div>
