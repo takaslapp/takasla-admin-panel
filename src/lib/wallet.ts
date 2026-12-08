@@ -6,7 +6,10 @@ export interface WalletRow {
   full_name: string | null;
   username: string | null;
   avatar_url: string | null;
+  /** profiles.available_balance (uygulamada görünen bakiye) */
   balance: number;
+  /** profiles.locked_balance: bekleyen tekliflerde güvencede tutulan */
+  locked_balance: number;
   /** wallet_transactions toplamı; bakiye sütunuyla farklıysa uyarı gösterilir */
   ledger_sum: number;
   purchased_total: number;
@@ -38,18 +41,13 @@ const ERRORS: Record<string, string> = {
   forbidden: "Bu işlem için yönetici yetkisi gerekiyor.",
   unauthorized: "Oturumunun süresi dolmuş. Lütfen tekrar giriş yap.",
   invalid_amount: "Geçerli bir tam sayı gir (0 olamaz).",
-  amount_too_large: "Tek seferde en fazla 100.000 TP eklenebilir veya düşülebilir.",
+  amount_too_large: "Tek seferde en fazla 10.000 TP eklenebilir.",
   reason_required: "Gerekçe en az 3 karakter olmalı.",
   user_not_found: "Kullanıcı bulunamadı.",
   insufficient_balance: "Kullanıcının bakiyesi bu kadar düşmeye yetmiyor.",
-  disabled: "Bakiye düzenleme geçici olarak kapalı.",
+  disabled: "Bakiye düzenleme kapalı. supabase_admin_wallet_v2.sql dosyasını çalıştırın.",
+  only_add: "Panelden yalnızca TakasPara eklenebilir.",
 };
-
-/**
- * Uygulamanın bakiyeyi nerede tuttuğu netleşene kadar panelden bakiye değiştirilmez.
- * (Panel yanlış kaynağı okuyordu: uygulamada 60 TP görünen hesap panelde 40 TP görünüyordu.)
- */
-export const WALLET_ADJUST_ENABLED = false;
 
 /** Veritabanı fonksiyonları henüz kurulmamışsa gösterilecek açıklama */
 export const SETUP_MISSING =
@@ -81,6 +79,7 @@ export async function fetchWalletOverview(): Promise<WalletRow[]> {
       ...rows.map((r) => ({
         ...r,
         balance: num(r.balance),
+        locked_balance: num(r.locked_balance),
         ledger_sum: num(r.ledger_sum),
         purchased_total: num(r.purchased_total),
         purchase_count: num(r.purchase_count),
@@ -115,7 +114,12 @@ export async function adjustWallet(userId: string, amount: number, reason: strin
     p_title: title?.trim() || null,
   });
   if (error) throw new Error(toMessage(error));
-  const res = (data ?? {}) as { success?: boolean; error?: string; balance_before?: number; balance_after?: number };
+  const res = (data ?? {}) as {
+    success?: boolean;
+    error?: string;
+    balance_before?: number;
+    balance_after?: number;
+  };
   if (!res.success) throw new Error(ERRORS[res.error ?? ""] ?? "İşlem tamamlanamadı.");
   return { before: num(res.balance_before), after: num(res.balance_after) };
 }
@@ -137,19 +141,12 @@ export function formatDateTime(iso: string | null | undefined) {
   });
 }
 
-/** Bakiye düzenlemesinde kullanılan hazır gerekçeler */
-export const ADJUST_REASONS = {
-  add: [
-    "Hoş geldin hediyesi",
-    "Kampanya / etkinlik ödülü",
-    "Yaşanan teknik sorun için telafi",
-    "İade: tamamlanamayan satın alım",
-    "İade: hatalı kesilen teklif ücreti",
-    "Topluluğa katkı teşekkürü",
-  ],
-  remove: [
-    "Hatalı eklenen bakiyenin düzeltilmesi",
-    "İade edilen satın alımın geri alınması",
-    "Kural ihlali nedeniyle kazanılan bakiyenin geri alınması",
-  ],
-};
+/** TP eklerken kullanılan hazır gerekçeler */
+export const ADJUST_REASONS = [
+  "Hoş geldin hediyesi",
+  "Kampanya / etkinlik ödülü",
+  "Yaşanan teknik sorun için telafi",
+  "İade: tamamlanamayan satın alım",
+  "İade: hatalı kesilen takas güvencesi",
+  "Topluluğa katkı teşekkürü",
+];

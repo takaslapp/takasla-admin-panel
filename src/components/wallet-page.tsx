@@ -2,7 +2,6 @@ import {
   AlertTriangle,
   ChevronRight,
   Coins,
-  Minus,
   Plus,
   RefreshCw,
   ShoppingBag,
@@ -16,7 +15,6 @@ import { sendListingNotificationPush } from "@/lib/fcm";
 import { cn } from "@/lib/utils";
 import {
   ADJUST_REASONS,
-  WALLET_ADJUST_ENABLED,
   adjustWallet,
   fetchWalletInfo,
   fetchWalletOverview,
@@ -186,13 +184,6 @@ export function WalletPage() {
             hint={formatTP(stats.recentTotal)}
           />
         </div>
-
-        {!WALLET_ADJUST_ENABLED ? (
-          <Callout tone="warn" icon={AlertTriangle}>
-            Bakiyeler kontrol ediliyor: buradaki bakiye uygulamadakiyle uyuşmayabilir. Satın alım
-            listesi doğrudur.
-          </Callout>
-        ) : null}
 
         {info ? (
           <p className="px-1 text-xs text-muted">
@@ -426,7 +417,6 @@ function WalletUserSheet({
 }) {
   const [history, setHistory] = useState<WalletTx[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [mode, setMode] = useState<"add" | "remove">("add");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const [notify, setNotify] = useState(true);
@@ -447,7 +437,6 @@ function WalletUserSheet({
   }, []);
 
   useEffect(() => {
-    setMode("add");
     setAmount("");
     setReason("");
     setNotify(true);
@@ -456,40 +445,34 @@ function WalletUserSheet({
   }, [userId, loadHistory]);
 
   const parsed = Number.parseInt(amount, 10);
-  const valid = Number.isFinite(parsed) && parsed > 0 && String(parsed) === amount.trim();
-  const signed = valid ? (mode === "add" ? parsed : -parsed) : 0;
-  const after = row ? row.balance + signed : 0;
-  const tooLow = valid && after < 0;
+  const valid =
+    Number.isFinite(parsed) && parsed > 0 && parsed <= 10000 && String(parsed) === amount.trim();
 
   const submit = async () => {
-    if (!row || !valid || tooLow) return;
+    if (!row || !valid || busy) return;
     if (reason.trim().length < 3) {
       toast.error("Lütfen bir gerekçe yaz veya seç.");
       return;
     }
     setBusy(true);
     try {
-      const res = await adjustWallet(row.user_id, signed, reason.trim());
+      const res = await adjustWallet(row.user_id, parsed, reason.trim());
       void logAdminAction("wallet_adjusted", "user", row.user_id, {
         title: displayName(row),
-        amount: signed,
+        amount: parsed,
         reason: reason.trim(),
         balance_after: res.after,
       });
       if (notify) {
         await sendListingNotificationPush({
           userId: row.user_id,
-          title:
-            signed > 0 ? `Hesabına ${parsed} TakasPara eklendi` : "TakasPara bakiyen güncellendi",
-          body:
-            signed > 0
-              ? `${reason.trim()}\nYeni bakiyen: ${formatTP(res.after)}`
-              : `Bakiyenden ${parsed} TP düşüldü.\nNeden: ${reason.trim()}\nYeni bakiyen: ${formatTP(res.after)}`,
+          title: `Hesabına ${parsed} TakasPara eklendi`,
+          body: `${reason.trim()}\nYeni bakiyen: ${formatTP(res.after)}`,
           type: "system",
         });
       }
       toast.success(
-        `${displayName(row)}: ${formatTP(signed, true)} işlendi. Yeni bakiye ${formatTP(res.after)}.`,
+        `${displayName(row)}: ${formatTP(parsed, true)} eklendi. Yeni bakiye ${formatTP(res.after)}.`,
       );
       setAmount("");
       setReason("");
@@ -501,8 +484,6 @@ function WalletUserSheet({
       setBusy(false);
     }
   };
-
-  const reasons = mode === "add" ? ADJUST_REASONS.add : ADJUST_REASONS.remove;
 
   return (
     <Sheet
@@ -531,10 +512,16 @@ function WalletUserSheet({
     >
       {row ? (
         <div className="space-y-6">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <div className="rounded-xl border border-line bg-shell/50 p-3">
-              <p className="text-[11px] text-muted">Bakiye</p>
+              <p className="text-[11px] text-muted">Kullanılabilir</p>
               <p className="text-lg font-semibold tabular-nums text-ink">{formatTP(row.balance)}</p>
+            </div>
+            <div className="rounded-xl border border-line p-3">
+              <p className="text-[11px] text-muted">Güvencede (kilitli)</p>
+              <p className="text-sm font-semibold tabular-nums text-ink">
+                {formatTP(row.locked_balance)}
+              </p>
             </div>
             <div className="rounded-xl border border-line p-3">
               <p className="text-[11px] text-muted">Satın aldığı</p>
@@ -549,141 +536,93 @@ function WalletUserSheet({
             </div>
           </div>
 
-          {!WALLET_ADJUST_ENABLED ? (
-            <Callout tone="warn" icon={AlertTriangle}>
-              Bakiye düzenleme geçici olarak kapalı. Paneldeki bakiye uygulamadakiyle uyuşmayabilir;
-              aşağıdaki hareketler doğrudur.
-            </Callout>
-          ) : null}
+          {/* TP EKLE */}
+          <div className="space-y-3 rounded-2xl border border-line p-4">
+            <SectionLabel className="mb-0">TakasPara ekle</SectionLabel>
 
-          {/* BAKİYE DÜZENLE */}
-          {WALLET_ADJUST_ENABLED ? (
-            <div className="space-y-3 rounded-2xl border border-line p-4">
-              <SectionLabel className="mb-0">Bakiye düzenle</SectionLabel>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("add");
-                    setReason("");
-                  }}
-                  aria-pressed={mode === "add"}
-                  className={cn(
-                    "flex h-10 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium",
-                    mode === "add"
-                      ? "border-forest bg-forest text-card"
-                      : "border-line bg-card text-ink hover:bg-shell",
-                  )}
-                >
-                  <Plus className="size-4" /> Ekle
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("remove");
-                    setReason("");
-                  }}
-                  aria-pressed={mode === "remove"}
-                  className={cn(
-                    "flex h-10 items-center justify-center gap-1.5 rounded-xl border text-sm font-medium",
-                    mode === "remove"
-                      ? "border-bad bg-bad text-white"
-                      : "border-line bg-card text-ink hover:bg-shell",
-                  )}
-                >
-                  <Minus className="size-4" /> Düş
-                </button>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="wallet-amount" className="block text-sm font-medium text-ink">
-                  Miktar (TP) <span className="text-bad">*</span>
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    id="wallet-amount"
-                    inputMode="numeric"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
-                    placeholder="0"
-                    className="h-10 w-28 rounded-xl border border-line bg-card px-3 text-sm tabular-nums text-ink outline-none focus:border-forest focus:ring-2 focus:ring-forest/15"
-                  />
-                  {[10, 25, 50, 100].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setAmount(String(n))}
-                      className="h-10 rounded-xl border border-line bg-card px-3 text-xs font-medium text-ink hover:bg-shell"
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-                {valid ? (
-                  <p className={cn("text-xs", tooLow ? "text-bad" : "text-muted")}>
-                    {tooLow
-                      ? `Bakiye yetersiz: en fazla ${formatTP(row.balance)} düşülebilir.`
-                      : `Yeni bakiye: ${formatTP(after)}`}
-                  </p>
-                ) : null}
-              </div>
-
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-muted">Hazır gerekçeler</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {reasons.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => setReason(r)}
-                      className={cn(
-                        "rounded-lg border px-2.5 py-1.5 text-left text-xs",
-                        reason === r
-                          ? "border-forest bg-forest text-card"
-                          : "border-line bg-card text-ink/80 hover:border-forest/40 hover:bg-shell",
-                      )}
-                    >
-                      {r}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <TextAreaField
-                id="wallet-reason"
-                label="Gerekçe"
-                required
-                value={reason}
-                onChange={setReason}
-                rows={2}
-                maxLength={300}
-                hint="Kullanıcının cüzdan geçmişinde ve işlem kaydında görünür."
-              />
-              <label className="flex items-center gap-2 text-sm text-ink">
-                <input
-                  type="checkbox"
-                  checked={notify}
-                  onChange={(e) => setNotify(e.target.checked)}
-                  className="size-4 accent-forest"
-                />
-                Kullanıcıya bildirim gönder
+            <div className="space-y-1.5">
+              <label htmlFor="wallet-amount" className="block text-sm font-medium text-ink">
+                Miktar (TP) <span className="text-bad">*</span>
               </label>
-              <Button
-                variant={mode === "add" ? "primary" : "destructive"}
-                size="md"
-                className="w-full"
-                disabled={!valid || tooLow || busy || reason.trim().length < 3}
-                onClick={() => void submit()}
-              >
-                {busy
-                  ? "İşleniyor…"
-                  : valid
-                    ? mode === "add"
-                      ? `${parsed} TP ekle`
-                      : `${parsed} TP düş`
-                    : "Miktar gir"}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  id="wallet-amount"
+                  inputMode="numeric"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, "").slice(0, 5))}
+                  placeholder="0"
+                  className="h-10 w-28 rounded-xl border border-line bg-card px-3 text-sm tabular-nums text-ink outline-none focus:border-forest focus:ring-2 focus:ring-forest/15"
+                />
+                {[10, 20, 50, 100].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setAmount(String(n))}
+                    className="h-10 rounded-xl border border-line bg-card px-3 text-xs font-medium text-ink hover:bg-shell"
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              {valid ? (
+                <p className="text-xs text-muted">Yeni bakiye: {formatTP(row.balance + parsed)}</p>
+              ) : null}
             </div>
-          ) : null}
+
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-muted">Hazır gerekçeler</p>
+              <div className="flex flex-wrap gap-1.5">
+                {ADJUST_REASONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setReason(r)}
+                    className={cn(
+                      "rounded-lg border px-2.5 py-1.5 text-left text-xs",
+                      reason === r
+                        ? "border-forest bg-forest text-card"
+                        : "border-line bg-card text-ink/80 hover:border-forest/40 hover:bg-shell",
+                    )}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <TextAreaField
+              id="wallet-reason"
+              label="Gerekçe"
+              required
+              value={reason}
+              onChange={setReason}
+              rows={2}
+              maxLength={300}
+              hint="Kullanıcının cüzdan geçmişinde “Takasla hediyesi” başlığıyla ve işlem kaydında görünür."
+            />
+            <label className="flex items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                checked={notify}
+                onChange={(e) => setNotify(e.target.checked)}
+                className="size-4 accent-forest"
+              />
+              Kullanıcıya bildirim gönder
+            </label>
+            <Button
+              variant="primary"
+              size="md"
+              className="w-full"
+              disabled={!valid || busy || reason.trim().length < 3}
+              onClick={() => void submit()}
+            >
+              <Plus className="size-4" />
+              {busy ? "İşleniyor…" : valid ? `${parsed} TP ekle` : "Miktar gir"}
+            </Button>
+            <p className="text-[11px] leading-relaxed text-muted">
+              Bakiye düşme şimdilik yok: uygulama, yönetici tarafından düşülen tutarı geçmişte doğru
+              gösteremiyor.
+            </p>
+          </div>
 
           {/* GEÇMİŞ */}
           <div>
@@ -700,12 +639,16 @@ function WalletUserSheet({
                   <li key={t.id} className="flex items-start justify-between gap-3 px-3 py-2.5">
                     <div className="min-w-0">
                       <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-ink">
-                        <span className="min-w-0 break-words">{t.title || "İşlem"}</span>
+                        <span className="min-w-0 break-words">
+                          {t.title || TX_LABELS[t.type ?? ""] || "İşlem"}
+                        </span>
                         {t.is_purchase ? <Badge tone="ok">Satın alım</Badge> : null}
-                        {t.type === "admin_adjustment" ? <Badge tone="info">Yönetici</Badge> : null}
+                        {t.type === "topup" && !t.is_purchase ? (
+                          <Badge tone="info">Yönetici</Badge>
+                        ) : null}
                       </p>
                       {t.description ? (
-                        <p className="break-words text-xs text-muted whitespace-pre-wrap">
+                        <p className="whitespace-pre-wrap break-words text-xs text-muted">
                           {t.description}
                         </p>
                       ) : null}
@@ -729,3 +672,9 @@ function WalletUserSheet({
     </Sheet>
   );
 }
+
+const TX_LABELS: Record<string, string> = {
+  topup: "Bakiye yükleme",
+  offer_fee_pending: "Takas güvencesi",
+  offer_fee_refunded: "Takas güvencesi iadesi",
+};
