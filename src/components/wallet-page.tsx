@@ -2,6 +2,7 @@ import { AlertTriangle, ChevronRight, Coins, Minus, Plus, RefreshCw, ShoppingBag
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { logAdminAction } from "@/lib/audit";
+import { resolveAvatar } from "@/lib/data";
 import { sendListingNotificationPush } from "@/lib/fcm";
 import { cn } from "@/lib/utils";
 import {
@@ -29,7 +30,7 @@ type Sort = "balance" | "purchased" | "activity";
 const displayName = (r: { full_name: string | null; username: string | null }) =>
   r.full_name?.trim() || (r.username ? `@${r.username}` : "Kullanıcı");
 const handleOf = (u: string | null) => (u ? `@${u.replace(/^@/, "")}` : "");
-const avatarOf = (r: WalletRow) => ({ avatar: r.avatar_url || "/images/takasla-icon.jpg", name: displayName(r) });
+const avatarOf = (r: WalletRow) => ({ avatar: resolveAvatar(r.avatar_url), name: displayName(r) });
 
 function initialUserFromUrl(): string | null {
   if (typeof window === "undefined") return null;

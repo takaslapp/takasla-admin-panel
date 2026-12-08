@@ -88,3 +88,15 @@ export const USERS: User[] = [];
 export const LISTINGS: Listing[] = [];
 export const REPORTS: Report[] = [];
 export const SUGGESTIONS: Suggestion[] = [];
+
+export const DEFAULT_AVATAR = "/images/takasla-icon.jpg";
+
+/** Uygulamanın atadığı hazır / stok profil fotoğrafları gerçek fotoğraf sayılmaz */
+const STOCK_AVATAR_HOSTS = ["unsplash.com", "ui-avatars.com", "pravatar.cc", "randomuser.me", "dicebear.com", "gravatar.com"];
+
+/** Kullanıcının kendi yüklediği fotoğraf yoksa Takasla logosunu döndürür. */
+export function resolveAvatar(url: string | null | undefined): string {
+  const u = url?.trim();
+  if (!u || STOCK_AVATAR_HOSTS.some((h) => u.includes(h))) return DEFAULT_AVATAR;
+  return u;
+}

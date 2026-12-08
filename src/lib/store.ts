@@ -10,7 +10,7 @@ import type {
   SuggestionStatus,
   User,
 } from "./data";
-import { LISTINGS, REPORTS, SUGGESTIONS, USERS } from "./data";
+import { LISTINGS, REPORTS, resolveAvatar, SUGGESTIONS, USERS } from "./data";
 import { supabase } from "./supabase";
 import { sendListingNotificationPush } from "./fcm";
 
@@ -163,16 +163,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
           const dt = p.created_at ? new Date(p.created_at) : new Date();
           const joinedFormatted = `${dt.toLocaleDateString("tr-TR")} ${dt.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`;
 
-          const rawAvatar = p.avatar_url?.trim();
-          const hasCustomAvatar =
-            rawAvatar &&
-            rawAvatar !== "" &&
-            !rawAvatar.includes("unsplash.com") &&
-            !rawAvatar.includes("ui-avatars.com");
-
-          const avatarUrl = hasCustomAvatar
-            ? rawAvatar
-            : "/images/takasla-icon.jpg";
+          const avatarUrl = resolveAvatar(p.avatar_url);
 
           return {
             id: p.id,
