@@ -11,6 +11,7 @@ const FILTERS: { key: string; label: string; match: (a: string) => boolean }[] =
   { key: "report", label: "Şikayet & Öneri", match: (a) => a.startsWith("report_") || a.startsWith("suggestion_") },
   { key: "announcement", label: "Duyurular", match: (a) => a.startsWith("announcement_") },
   { key: "banner", label: "Bannerlar", match: (a) => a.startsWith("banner_") },
+  { key: "wallet", label: "TakasPara", match: (a) => a.startsWith("wallet_") },
 ];
 
 const TONE: Record<string, string> = {
@@ -20,6 +21,7 @@ const TONE: Record<string, string> = {
   listing_approved: "bg-emerald-100 text-emerald-800",
   user_unsuspended: "bg-emerald-100 text-emerald-800",
   listing_revision_requested: "bg-amber-100 text-amber-800",
+  wallet_adjusted: "bg-sky-100 text-sky-800",
 };
 
 function formatDate(iso: string) {
@@ -39,6 +41,8 @@ function detailLines(e: AuditEntry): string[] {
   const str = (k: string) => (typeof d[k] === "string" && (d[k] as string).trim() ? (d[k] as string).trim() : null);
   const num = (k: string) => (typeof d[k] === "number" ? (d[k] as number) : null);
 
+  if (num("amount") !== null && e.action.startsWith("wallet_"))
+    out.push(`Tutar: ${num("amount")! > 0 ? "+" : ""}${num("amount")} TP${num("balance_after") !== null ? ` · yeni bakiye ${num("balance_after")} TP` : ""}`);
   if (str("reason")) out.push(`Neden: ${str("reason")}`);
   if (str("note")) out.push(`Not: ${str("note")}`);
   if (str("original_reason")) out.push(`Askı nedeni: ${str("original_reason")}`);
@@ -111,17 +115,17 @@ export function AuditLogPage() {
               return (
                 <li key={e.id} className="py-3 sm:py-3.5">
                   <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
                             TONE[e.action] ?? "bg-shell text-ink"
                           }`}
                         >
                           {AUDIT_ACTION_LABELS[e.action] ?? e.action}
                         </span>
                         {e.target_name && (
-                          <span className="truncate text-sm font-semibold text-ink">{e.target_name}</span>
+                          <span className="min-w-0 max-w-full break-words text-sm font-semibold text-ink">{e.target_name}</span>
                         )}
                       </div>
                       {lines.map((l) => (

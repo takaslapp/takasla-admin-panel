@@ -13,6 +13,7 @@ import {
   RotateCw,
   ScrollText,
   ShieldAlert,
+  Coins,
   User as UserIcon,
   Users,
 } from "lucide-react";
@@ -38,6 +39,7 @@ const NAV: NavItem[] = [
   { to: "/ilanlar", label: "İlanlar", icon: Package, badge: "listings" },
   { to: "/sikayetler", label: "Şikayetler", icon: ShieldAlert, badge: "reports" },
   { to: "/kullanicilar", label: "Kullanıcılar", icon: Users },
+  { to: "/takaspara", label: "TakasPara", icon: Coins },
   { to: "/oneriler", label: "Öneriler", icon: Lightbulb, badge: "suggestions" },
   { to: "/bildirimler", label: "Duyuru & Bildirim", icon: Megaphone },
   { to: "/bannerlar", label: "Bannerlar", icon: ImageIcon },

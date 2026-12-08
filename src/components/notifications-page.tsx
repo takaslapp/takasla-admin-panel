@@ -186,8 +186,7 @@ export function NotificationsPage() {
       (u) =>
         u.name.toLowerCase().includes(q) ||
         (u.username && u.username.toLowerCase().includes(q)) ||
-        u.id.toLowerCase().includes(q) ||
-        (u.phone && u.phone.includes(q)),
+        u.id.toLowerCase().includes(q),
     );
   }, [users, userSearchQuery]);
 
@@ -452,7 +451,7 @@ export function NotificationsPage() {
                           setUserSearchQuery(v);
                           if (UUID_RE.test(v.trim())) setTargetUser(v.trim());
                         }}
-                        placeholder="İsim, @kullanıcı adı, telefon veya ID"
+                        placeholder="İsim, @kullanıcı adı veya ID"
                       />
                       <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line">
                         {filteredUsers.length === 0 ? (

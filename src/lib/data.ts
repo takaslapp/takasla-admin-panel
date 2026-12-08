@@ -16,7 +16,6 @@ export type User = {
   id: string;
   name: string;
   username: string;
-  phone: string;
   city: string;
   avatar: string;
   listingsCount: number;
@@ -30,7 +29,8 @@ export type Listing = {
   title: string;
   ownerId: string;
   ownerName: string;
-  ownerPhone: string;
+  /** "@kullaniciadi" */
+  ownerUsername: string;
   category: string;
   city: string;
   wants: string;
@@ -83,17 +83,6 @@ export type Suggestion = {
   created: string;
   rawType?: string;
 };
-
-export function formatPhone(phone: string | null | undefined): string {
-  if (!phone) return "Belirtilmemiş";
-  const cleaned = phone.replace(/\D/g, "");
-  if (cleaned.length === 10) {
-    return `0${cleaned.slice(0, 3)} ${cleaned.slice(3, 6)} ${cleaned.slice(6, 8)} ${cleaned.slice(8, 10)}`;
-  } else if (cleaned.length === 11 && cleaned.startsWith("0")) {
-    return `${cleaned.slice(0, 4)} ${cleaned.slice(4, 7)} ${cleaned.slice(7, 9)} ${cleaned.slice(9, 11)}`;
-  }
-  return phone;
-}
 
 export const USERS: User[] = [];
 export const LISTINGS: Listing[] = [];

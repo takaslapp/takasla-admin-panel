@@ -1,4 +1,4 @@
-import { Bell } from "lucide-react";
+import { Bell, Coins } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { Listing, User } from "@/lib/data";
@@ -73,6 +73,12 @@ export function UserDetailSheet({ user, onClose, listings, suspensions, onChange
             <Button variant="secondary" size="md" onClick={onClose}>
               Kapat
             </Button>
+            <Button variant="secondary" size="md" asChild>
+              <a href={`/takaspara?kullanici=${encodeURIComponent(user.id)}`}>
+                <Coins className="size-4" />
+                TakasPara
+              </a>
+            </Button>
             <Button variant="primary" size="md" onClick={() => goToDirectNotification(user)}>
               <Bell className="size-4" />
               Bildirim gönder
@@ -95,7 +101,6 @@ export function UserDetailSheet({ user, onClose, listings, suspensions, onChange
 
           <DetailList
             items={[
-              { label: "Telefon", value: <span className="font-mono text-xs">{user.phone || "—"}</span> },
               { label: "Şehir", value: user.city || "—" },
               { label: "Aktif ilan", value: `${user.listingsCount || 0}` },
               { label: "Kayıt", value: user.joined || "—" },

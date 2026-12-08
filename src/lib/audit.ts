@@ -61,4 +61,5 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   banner_updated: "Banner güncellendi",
   banner_deleted: "Banner silindi",
   banner_toggled: "Banner açıldı/kapatıldı",
+  wallet_adjusted: "TakasPara düzenlendi",
 };

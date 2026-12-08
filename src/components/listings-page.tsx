@@ -6,26 +6,14 @@ import { useAdminStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { AdminShell } from "./admin-shell";
 import { ListingDetailBody, ListingStatusBadge, ListingThumb } from "./listing-detail";
-import { Badge, Callout, EmptyState, FilterTabs, PresetChips, SearchField, TextAreaField } from "./ui/kit";
+import { REJECT_PRESET_GROUPS, REVISION_PRESET_GROUPS } from "@/lib/moderation-presets";
+import { Badge, Callout, EmptyState, FilterTabs, PresetGroups, SearchField, TextAreaField } from "./ui/kit";
 import { Button } from "./ui/button";
 import { Sheet } from "./ui/sheet";
 
 type Tab = "all" | "pending" | "approved" | "completed" | "ongoing" | "revision_requested" | "rejected";
 
 type DisplayItem = { kind: "single"; listing: Listing } | { kind: "pair"; pair: CompletedSwapPair };
-
-const REVISION_PRESETS = [
-  "Lütfen ürünün daha net ve gerçek fotoğraflarını yükleyin.",
-  "Açıklama alanına ürünün kullanım durumu ve kusurlarını belirtin.",
-  "İstediğiniz takas seçeneklerini daha anlaşılır ve net yazın.",
-  "Ürünün kategorisi veya seçilen durumu hatalı görünüyor.",
-];
-
-const REJECT_PRESETS = [
-  "Platform kurallarına aykırı ürün veya içerik.",
-  "Yanıltıcı veya sahte ilan içeriği.",
-  "Nakit para / satış talebi (platform sadece takas içindir).",
-];
 
 const REMOVE_WARNING =
   "Bu işlem geri alınamaz. Bekleyen teklifler iptal edilir ve teklif sahiplerine 10 TakasPara iade edilir. Teklif geçmişi olan ilan sohbet kayıtları bozulmasın diye gizlenir; hiç teklif almamış ilan tamamen silinir.";
@@ -75,6 +63,8 @@ export function ListingsPage() {
   // İlan sahibine bildirimde gösterilen kaldırma nedeni (tekil ve toplu kaldırmada ortak)
   const [removeReason, setRemoveReason] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Düzenleme / ret gönderilirken çift tıklamayla iki bildirim gitmesin
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     fetchDashboardData();
@@ -104,12 +94,12 @@ export function ListingsPage() {
     const lowerQ = q.trim().toLowerCase();
     const matchSingle = (l: Listing) =>
       !lowerQ ||
-      `${l.title} ${l.ownerName} ${l.ownerPhone} ${l.category} ${l.city} ${l.wants} ${l.description}`
+      `${l.title} ${l.ownerName} ${l.ownerUsername} ${l.category} ${l.city} ${l.wants} ${l.description}`
         .toLowerCase()
         .includes(lowerQ);
     const matchPair = (p: CompletedSwapPair) =>
       !lowerQ ||
-      `${p.itemA.title} ${p.itemA.ownerName} ${p.itemA.ownerPhone} ${p.itemA.city} ${p.itemA.category} ${p.itemB.title} ${p.itemB.ownerName} ${p.itemB.ownerPhone} ${p.itemB.city} ${p.itemB.category}`
+      `${p.itemA.title} ${p.itemA.ownerName} ${p.itemA.ownerUsername} ${p.itemA.city} ${p.itemA.category} ${p.itemB.title} ${p.itemB.ownerName} ${p.itemB.ownerUsername} ${p.itemB.city} ${p.itemB.category}`
         .toLowerCase()
         .includes(lowerQ);
     const singles = (pred: (l: Listing) => boolean) =>
@@ -191,11 +181,12 @@ export function ListingsPage() {
   };
 
   const handleConfirmRevision = async () => {
-    if (!revisionListing) return;
+    if (!revisionListing || isSubmitting) return;
     if (!revisionNote.trim()) {
       toast.error("Lütfen kullanıcıya iletilecek düzenleme notunu yazın.");
       return;
     }
+    setIsSubmitting(true);
     try {
       await requestRevision(revisionListing.id, revisionNote.trim());
       toast.success(`"${revisionListing.title}" için revizyon talebi kullanıcıya bildirim olarak gönderildi.`);
@@ -203,20 +194,23 @@ export function ListingsPage() {
       setRevisionNote("");
     } catch (err: any) {
       toast.error(`Düzenleme talebi gönderilemedi: ${err?.message || "İşlem başarısız"}`);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleOpenReject = (listing: Listing) => {
     setRejectListingItem(listing);
-    setRejectReason("Platform kurallarına uygun olmayan veya eksik içerik tespit edildi.");
+    setRejectReason("");
   };
 
   const handleConfirmReject = async () => {
-    if (!rejectListingItem) return;
+    if (!rejectListingItem || isSubmitting) return;
     if (!rejectReason.trim()) {
       toast.error("Lütfen red gerekçesini belirtin.");
       return;
     }
+    setIsSubmitting(true);
     try {
       await rejectListing(rejectListingItem.id, rejectReason.trim());
       toast.success(`"${rejectListingItem.title}" başlıklı ilan reddedildi ve kullanıcıya bildirildi.`);
@@ -224,6 +218,8 @@ export function ListingsPage() {
       setRejectReason("");
     } catch (err: any) {
       toast.error(`Reddetme işlemi başarısız: ${err?.message || "İşlem tamamlanamadı"}`);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -449,7 +445,7 @@ export function ListingsPage() {
                       </td>
                       <td className="px-2 py-3">
                         <p className="truncate text-ink">{l.ownerName}</p>
-                        <p className="truncate font-mono text-xs text-muted">{l.ownerPhone}</p>
+                        <p className="truncate font-mono text-xs text-muted">{l.ownerUsername}</p>
                       </td>
                       <td className="hidden whitespace-nowrap px-2 py-3 text-xs text-muted xl:table-cell">{l.created}</td>
                       <td className="px-2 py-3">
@@ -551,6 +547,7 @@ export function ListingsPage() {
         variant="center"
         size="lg"
         open={!!revisionListing}
+        busy={isSubmitting}
         onClose={() => setRevisionListing(null)}
         title="Düzenleme iste"
         description={revisionListing ? `“${revisionListing.title}”` : undefined}
@@ -559,8 +556,8 @@ export function ListingsPage() {
             <Button variant="secondary" size="md" onClick={() => setRevisionListing(null)}>
               Vazgeç
             </Button>
-            <Button variant="primary" size="md" onClick={handleConfirmRevision}>
-              Düzenleme isteğini gönder
+            <Button variant="primary" size="md" disabled={isSubmitting} onClick={handleConfirmRevision}>
+              {isSubmitting ? "Gönderiliyor…" : "Düzenleme isteğini gönder"}
             </Button>
           </div>
         }
@@ -571,8 +568,8 @@ export function ListingsPage() {
             düşer.
           </p>
           <div>
-            <p className="mb-2 text-xs font-medium text-muted">Hazır notlar</p>
-            <PresetChips presets={REVISION_PRESETS} onPick={setRevisionNote} />
+            <p className="mb-2 text-xs font-medium text-muted">Hazır notlar (birden fazla seçebilirsin)</p>
+            <PresetGroups groups={REVISION_PRESET_GROUPS} value={revisionNote} onChange={setRevisionNote} />
           </div>
           <TextAreaField
             id="revision-note"
@@ -591,6 +588,7 @@ export function ListingsPage() {
         variant="center"
         size="lg"
         open={!!rejectListingItem}
+        busy={isSubmitting}
         onClose={() => setRejectListingItem(null)}
         title="İlanı reddet"
         description={rejectListingItem ? `“${rejectListingItem.title}”` : undefined}
@@ -599,8 +597,8 @@ export function ListingsPage() {
             <Button variant="secondary" size="md" onClick={() => setRejectListingItem(null)}>
               Vazgeç
             </Button>
-            <Button variant="destructive" size="md" onClick={handleConfirmReject}>
-              Reddet ve bildir
+            <Button variant="destructive" size="md" disabled={isSubmitting} onClick={handleConfirmReject}>
+              {isSubmitting ? "Gönderiliyor…" : "Reddet ve bildir"}
             </Button>
           </div>
         }
@@ -610,8 +608,8 @@ export function ListingsPage() {
             İlan yayında görünmez ve sahibine red nedeni bildirilir. İstersen daha sonra tekrar yayına alabilirsin.
           </p>
           <div>
-            <p className="mb-2 text-xs font-medium text-muted">Hazır nedenler</p>
-            <PresetChips presets={REJECT_PRESETS} onPick={setRejectReason} />
+            <p className="mb-2 text-xs font-medium text-muted">Hazır nedenler (birden fazla seçebilirsin)</p>
+            <PresetGroups groups={REJECT_PRESET_GROUPS} value={rejectReason} onChange={setRejectReason} />
           </div>
           <TextAreaField
             id="reject-reason"
@@ -619,7 +617,7 @@ export function ListingsPage() {
             required
             value={rejectReason}
             onChange={setRejectReason}
-            rows={3}
+            rows={4}
           />
         </div>
       </Sheet>
@@ -627,6 +625,7 @@ export function ListingsPage() {
       {/* TEKİL KALDIRMA */}
       <Sheet
         variant="center"
+        size="lg"
         open={!!deleteTarget}
         busy={isDeleting}
         onClose={() => {
@@ -656,14 +655,18 @@ export function ListingsPage() {
         }
       >
         <div className="space-y-4">
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted">Hazır nedenler</p>
+            <PresetGroups groups={REJECT_PRESET_GROUPS} value={removeReason} onChange={setRemoveReason} />
+          </div>
           <TextAreaField
             id="remove-reason-single"
             label="Kaldırma nedeni"
             hint="İlan sahibine bildirimle iletilir."
             value={removeReason}
             onChange={setRemoveReason}
-            rows={2}
-            maxLength={500}
+            rows={3}
+            maxLength={1000}
             placeholder="Örn: Yasaklı ürün, yanıltıcı fotoğraf, kopya ilan"
           />
           <Callout tone="bad" icon={AlertTriangle}>
@@ -717,14 +720,18 @@ export function ListingsPage() {
               </li>
             ))}
           </ul>
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted">Hazır nedenler</p>
+            <PresetGroups groups={REJECT_PRESET_GROUPS} value={removeReason} onChange={setRemoveReason} />
+          </div>
           <TextAreaField
             id="remove-reason-bulk"
             label="Kaldırma nedeni"
             hint="Her ilanın sahibine bildirimle iletilir."
             value={removeReason}
             onChange={setRemoveReason}
-            rows={2}
-            maxLength={500}
+            rows={3}
+            maxLength={1000}
             placeholder="Örn: Yasaklı ürün, yanıltıcı fotoğraf, kopya ilan"
           />
           <Callout tone="bad" icon={AlertTriangle}>

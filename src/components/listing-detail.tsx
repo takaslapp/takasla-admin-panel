@@ -151,7 +151,7 @@ export function ListingDetailBody({ listing, notice }: { listing: Listing; notic
         <DetailList
           items={[
             { label: "İlan sahibi", value: listing.ownerName },
-            { label: "Telefon", value: <span className="font-mono text-xs">{listing.ownerPhone}</span> },
+            { label: "Kullanıcı adı", value: <span className="font-mono text-xs">{listing.ownerUsername || "—"}</span> },
             { label: "Konum", value: listing.city },
             { label: "Eklenme", value: listing.created },
           ]}

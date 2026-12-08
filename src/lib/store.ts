@@ -10,7 +10,7 @@ import type {
   SuggestionStatus,
   User,
 } from "./data";
-import { formatPhone, LISTINGS, REPORTS, SUGGESTIONS, USERS } from "./data";
+import { LISTINGS, REPORTS, SUGGESTIONS, USERS } from "./data";
 import { supabase } from "./supabase";
 import { sendListingNotificationPush } from "./fcm";
 
@@ -136,7 +136,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
 
       // Her kullanıcının gerçek ilan sayısını hesapla (tamamlanan ve silinenler hariç)
       const userListingCounts = new Map<string, number>();
-      const userMap = new Map<string, { name: string; phone: string }>();
+      const userMap = new Map<string, { name: string; username: string }>();
 
       for (const l of rawListings) {
         if (
@@ -157,9 +157,8 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
       if (rawProfiles.length > 0) {
         usersList = rawProfiles.map((p: any) => {
           const fullName = p.full_name || p.username || "Kullanıcı";
-          const username = p.username ? `@${p.username}` : (p.phone ? `@${p.phone}` : "@uye");
-          const phone = formatPhone(p.phone);
-          userMap.set(p.id, { name: fullName, phone });
+          const username = p.username ? `@${p.username}` : "@uye";
+          userMap.set(p.id, { name: fullName, username });
 
           const dt = p.created_at ? new Date(p.created_at) : new Date();
           const joinedFormatted = `${dt.toLocaleDateString("tr-TR")} ${dt.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`;
@@ -179,13 +178,12 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
             id: p.id,
             name: fullName,
             username,
-            phone,
             city: p.city || "Türkiye",
             avatar: avatarUrl,
             listingsCount: userListingCounts.get(p.id) || 0,
             joined: joinedFormatted,
             createdAt: p.created_at || dt.toISOString(),
-            role: p.username === "admin" ? "Yönetici" : "Kullanıcı",
+            role: p.role === "admin" || p.username === "admin" ? "Yönetici" : "Kullanıcı",
           };
         });
       }
@@ -198,7 +196,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
       let listingsList: Listing[] = [];
       if (visibleRawListings.length > 0) {
         listingsList = visibleRawListings.map((l) => {
-          const ownerInfo = userMap.get(l.user_id) || { name: "Kullanıcı", phone: "Belirtilmemiş" };
+          const ownerInfo = userMap.get(l.user_id) || { name: "Kullanıcı", username: "" };
           const dt = l.created_at ? new Date(l.created_at) : new Date();
           const createdFormatted = `${dt.toLocaleDateString("tr-TR")} ${dt.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`;
 
@@ -233,7 +231,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
             title: l.title || "İsimsiz İlan",
             ownerId: l.user_id || "",
             ownerName: ownerInfo.name,
-            ownerPhone: ownerInfo.phone,
+            ownerUsername: ownerInfo.username,
             category: l.category || "Genel",
             city: l.location || "Türkiye",
             wants: l.wanted_item || "Belirtilmemiş",

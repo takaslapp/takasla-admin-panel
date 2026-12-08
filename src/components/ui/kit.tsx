@@ -332,6 +332,65 @@ export function PresetChips({ presets, onPick }: { presets: string[]; onPick: (v
   );
 }
 
+/**
+ * Gruplu hazır mesajlar. Tıklanan mesaj metne satır olarak eklenir, tekrar tıklanınca çıkarılır;
+ * böylece birden fazla neden seçilip elle not da eklenebilir.
+ */
+export function PresetGroups({
+  groups,
+  value,
+  onChange,
+}: {
+  groups: { title: string; items: string[] }[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const selected = new Set(
+    value
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean),
+  );
+  const toggle = (p: string) => {
+    const current = value
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    onChange(current.includes(p) ? current.filter((l) => l !== p).join("\n") : [...current, p].join("\n"));
+  };
+  return (
+    <div className="max-h-72 space-y-3 overflow-y-auto rounded-xl border border-line bg-shell/40 p-3">
+      {groups.map((g) => (
+        <div key={g.title}>
+          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{g.title}</p>
+          <div className="flex flex-wrap gap-1.5">
+            {g.items.map((p) => {
+              const on = selected.has(p);
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggle(p)}
+                  className={cn(
+                    "inline-flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors",
+                    on
+                      ? "border-forest bg-forest text-card"
+                      : "border-line bg-card text-ink/80 hover:border-forest/40 hover:bg-shell",
+                  )}
+                >
+                  {on ? <Check className="mt-px size-3.5 shrink-0" /> : null}
+                  {p}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Bilgi / uyarı kutusu */
 export function Callout({
   tone = "info",

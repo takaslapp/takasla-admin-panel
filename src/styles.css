@@ -23,10 +23,11 @@
 }
 
 @layer base {
+  /* "clip" yatay taşmayı keser ama kaydırma kabı oluşturmaz. "hidden" kullanılınca body
+     kaydırma kabına dönüşüyor, sol menünün "sticky" davranışı bozulup menü sayfayla kayıyordu. */
   html,
   body {
-    overflow-x: hidden;
-    max-width: 100vw;
+    overflow-x: clip;
     width: 100%;
   }
 
