@@ -22,6 +22,7 @@ import {
   publicState,
   type BlogPostSummary,
   type PublicState,
+  imageSrc,
 } from "@/lib/blog";
 import { AdminShell } from "../admin-shell";
 import { Button } from "../ui/button";
@@ -186,7 +187,7 @@ export function BlogListPage() {
                         className="relative aspect-[16/9] w-24 shrink-0 overflow-hidden rounded-lg bg-shell sm:w-36"
                       >
                         {p.cover_url ? (
-                          <img src={p.cover_url} alt="" loading="lazy" className="size-full object-cover" />
+                          <img src={imageSrc(p.cover_url)} alt="" loading="lazy" className="size-full object-cover" />
                         ) : (
                           <span className="grid size-full place-items-center text-muted">
                             <ImageOff className="size-5" />

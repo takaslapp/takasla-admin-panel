@@ -51,6 +51,8 @@ export const BLOG_CATEGORIES = ["Rehber", "İpuçları", "Güvenlik", "Döngüse
 
 export const SITE_URL = "https://takaslapp.com";
 export const blogUrl = (slug: string) => `${SITE_URL}/blog/${slug}`;
+/** Siteden aktarılan eski kapaklar göreli yolla (/images/blog/...) kayıtlı; panelde sitenin adresinden gösterilir. */
+export const imageSrc = (url: string) => (url.startsWith("/") && !url.startsWith("//") ? `${SITE_URL}${url}` : url);
 
 export const EMPTY_DOC: JSONContent = { type: "doc", content: [{ type: "paragraph" }] };
 

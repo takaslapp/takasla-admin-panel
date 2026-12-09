@@ -1,7 +1,7 @@
 import { ImagePlus, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { IMAGE_ACCEPT, formatBytes, uploadBlogImage } from "@/lib/blog";
+import { IMAGE_ACCEPT, formatBytes, imageSrc, uploadBlogImage } from "@/lib/blog";
 import { cn } from "@/lib/utils";
 
 export interface CoverInfo {
@@ -82,7 +82,7 @@ export function CoverUpload({
       >
         {url ? (
           <>
-            <img src={url} alt={alt} className="absolute inset-0 size-full object-cover" />
+            <img src={imageSrc(url)} alt={alt} className="absolute inset-0 size-full object-cover" />
             <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-2 bg-gradient-to-t from-black/60 to-transparent p-3 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100">
               <span className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-card/95 px-3 text-xs font-semibold text-ink">
                 <RefreshCw className="size-3.5" /> Değiştir
