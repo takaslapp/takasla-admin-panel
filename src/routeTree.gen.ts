@@ -19,6 +19,9 @@ import { Route as KullanicilarRouteImport } from './routes/kullanicilar'
 import { Route as OnerilerRouteImport } from './routes/oneriler'
 import { Route as SikayetlerRouteImport } from './routes/sikayetler'
 import { Route as TakasparaRouteImport } from './routes/takaspara'
+import { Route as BlogIndexRouteImport } from './routes/blog.index'
+import { Route as BlogIdRouteImport } from './routes/blog.$id'
+import { Route as BlogYeniRouteImport } from './routes/blog.yeni'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -70,6 +73,21 @@ const TakasparaRoute = TakasparaRouteImport.update({
   path: '/takaspara',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BlogIndexRoute = BlogIndexRouteImport.update({
+  id: '/blog/',
+  path: '/blog/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogIdRoute = BlogIdRouteImport.update({
+  id: '/blog/$id',
+  path: '/blog/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogYeniRoute = BlogYeniRouteImport.update({
+  id: '/blog/yeni',
+  path: '/blog/yeni',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -82,6 +100,9 @@ export interface FileRoutesByFullPath {
   '/oneriler': typeof OnerilerRoute
   '/sikayetler': typeof SikayetlerRoute
   '/takaspara': typeof TakasparaRoute
+  '/blog/$id': typeof BlogIdRoute
+  '/blog/yeni': typeof BlogYeniRoute
+  '/blog/': typeof BlogIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -94,6 +115,9 @@ export interface FileRoutesByTo {
   '/oneriler': typeof OnerilerRoute
   '/sikayetler': typeof SikayetlerRoute
   '/takaspara': typeof TakasparaRoute
+  '/blog/$id': typeof BlogIdRoute
+  '/blog/yeni': typeof BlogYeniRoute
+  '/blog': typeof BlogIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -107,6 +131,9 @@ export interface FileRoutesById {
   '/oneriler': typeof OnerilerRoute
   '/sikayetler': typeof SikayetlerRoute
   '/takaspara': typeof TakasparaRoute
+  '/blog/$id': typeof BlogIdRoute
+  '/blog/yeni': typeof BlogYeniRoute
+  '/blog/': typeof BlogIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -121,6 +148,9 @@ export interface FileRouteTypes {
     | '/oneriler'
     | '/sikayetler'
     | '/takaspara'
+    | '/blog/$id'
+    | '/blog/yeni'
+    | '/blog/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -133,6 +163,9 @@ export interface FileRouteTypes {
     | '/oneriler'
     | '/sikayetler'
     | '/takaspara'
+    | '/blog/$id'
+    | '/blog/yeni'
+    | '/blog'
   id:
     | '__root__'
     | '/'
@@ -145,6 +178,9 @@ export interface FileRouteTypes {
     | '/oneriler'
     | '/sikayetler'
     | '/takaspara'
+    | '/blog/$id'
+    | '/blog/yeni'
+    | '/blog/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -158,6 +194,9 @@ export interface RootRouteChildren {
   OnerilerRoute: typeof OnerilerRoute
   SikayetlerRoute: typeof SikayetlerRoute
   TakasparaRoute: typeof TakasparaRoute
+  BlogIdRoute: typeof BlogIdRoute
+  BlogYeniRoute: typeof BlogYeniRoute
+  BlogIndexRoute: typeof BlogIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -232,6 +271,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TakasparaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/blog/': {
+      id: '/blog/'
+      path: '/blog'
+      fullPath: '/blog/'
+      preLoaderRoute: typeof BlogIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blog/$id': {
+      id: '/blog/$id'
+      path: '/blog/$id'
+      fullPath: '/blog/$id'
+      preLoaderRoute: typeof BlogIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blog/yeni': {
+      id: '/blog/yeni'
+      path: '/blog/yeni'
+      fullPath: '/blog/yeni'
+      preLoaderRoute: typeof BlogYeniRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -246,6 +306,9 @@ const rootRouteChildren: RootRouteChildren = {
   OnerilerRoute: OnerilerRoute,
   SikayetlerRoute: SikayetlerRoute,
   TakasparaRoute: TakasparaRoute,
+  BlogIdRoute: BlogIdRoute,
+  BlogYeniRoute: BlogYeniRoute,
+  BlogIndexRoute: BlogIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

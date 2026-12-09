@@ -23,6 +23,20 @@ export function notifyIndexNow(items: IndexNowItem[]): void {
   });
 }
 
+/** Blog yazısı yayına girdiğinde / güncellendiğinde / kalktığında haber verir. */
+export function notifyBlogIndexNow(slugs: string[]): void {
+  const bloglar = slugs.filter((s) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(s));
+  if (bloglar.length === 0) return;
+  void fetch(ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bloglar }),
+    keepalive: true,
+  }).catch(() => {
+    /* bildirim başarısız olsa da kayıt tamamlanmıştır */
+  });
+}
+
 /** Sayı ya da sayısal metin olarak gelen listing_no değerini okur. */
 export function toListingNo(v: unknown): number | undefined {
   const n = typeof v === "number" ? v : Number(v);

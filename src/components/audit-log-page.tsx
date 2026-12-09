@@ -12,6 +12,7 @@ const FILTERS: { key: string; label: string; match: (a: string) => boolean }[] =
   { key: "announcement", label: "Duyurular", match: (a) => a.startsWith("announcement_") },
   { key: "banner", label: "Bannerlar", match: (a) => a.startsWith("banner_") },
   { key: "wallet", label: "TakasPara", match: (a) => a.startsWith("wallet_") },
+  { key: "blog", label: "Blog", match: (a) => a.startsWith("blog_") },
 ];
 
 const TONE: Record<string, string> = {
@@ -22,6 +23,9 @@ const TONE: Record<string, string> = {
   user_unsuspended: "bg-emerald-100 text-emerald-800",
   listing_revision_requested: "bg-amber-100 text-amber-800",
   wallet_adjusted: "bg-sky-100 text-sky-800",
+  blog_post_published: "bg-emerald-100 text-emerald-800",
+  blog_post_deleted: "bg-rose-100 text-rose-800",
+  blog_post_unpublished: "bg-amber-100 text-amber-800",
 };
 
 function formatDate(iso: string) {
@@ -56,6 +60,7 @@ function detailLines(e: AuditEntry): string[] {
   if (d.deletion_type === "hard") out.push("Teklif geçmişi yoktu, tamamen silindi");
   if (d.deletion_type === "soft") out.push("Teklif geçmişi olduğu için gizlendi");
   if (typeof d.is_active === "boolean") out.push(d.is_active ? "Yayına alındı" : "Yayından kaldırıldı");
+  if (str("slug")) out.push(`Adres: takaslapp.com/blog/${str("slug")}`);
   if (str("status")) out.push(`Yeni durum: ${str("status")}`);
   return out;
 }

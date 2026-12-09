@@ -14,6 +14,7 @@ import {
   ScrollText,
   ShieldAlert,
   Coins,
+  Newspaper,
   User as UserIcon,
   Users,
 } from "lucide-react";
@@ -43,6 +44,7 @@ const NAV: NavItem[] = [
   { to: "/oneriler", label: "Öneriler", icon: Lightbulb, badge: "suggestions" },
   { to: "/bildirimler", label: "Duyuru & Bildirim", icon: Megaphone },
   { to: "/bannerlar", label: "Bannerlar", icon: ImageIcon },
+  { to: "/blog", label: "Blog", icon: Newspaper },
   { to: "/analitik", label: "Analitik", icon: BarChart3 },
   { to: "/islem-kaydi", label: "İşlem Kaydı", icon: ScrollText },
 ];
