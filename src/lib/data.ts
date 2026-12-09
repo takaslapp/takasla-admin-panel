@@ -26,6 +26,8 @@ export type User = {
 
 export type Listing = {
   id: string;
+  /** Sitedeki ilan numarası (takaslapp.com/ilan/...-12345678) */
+  listingNo?: number;
   title: string;
   ownerId: string;
   ownerName: string;

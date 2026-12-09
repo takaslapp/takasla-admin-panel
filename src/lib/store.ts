@@ -1,3 +1,4 @@
+import { notifyIndexNow, toListingNo } from "./indexnow";
 import { create } from "zustand";
 import { logAdminAction } from "./audit";
 import type {
@@ -219,6 +220,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
 
           return {
             id: l.id,
+            listingNo: toListingNo(l.listing_no),
             title: l.title || "İsimsiz İlan",
             ownerId: l.user_id || "",
             ownerName: ownerInfo.name,
@@ -454,6 +456,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
         throw new Error("Veritabanı güncellenemedi (RLS politikasını kontrol edin)");
       }
       void logAdminAction("listing_approved", "listing", id, { title: listing?.title ?? data[0]?.title });
+      notifyIndexNow([{ listingNo: toListingNo(data[0]?.listing_no) ?? listing?.listingNo, title: data[0]?.title ?? listing?.title }]);
 
       set((s) => ({
         listings: s.listings.map((l) => (l.id === id ? { ...l, status: "approved", adminNote: undefined } : l)),
@@ -512,6 +515,10 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
         throw new Error("Veritabanı güncellenemedi (RLS politikasını kontrol edin)");
       }
       void logAdminAction("listing_revision_requested", "listing", id, { title: listing?.title ?? data[0]?.title, note });
+      // Yayındaki ilan yayından kalktı: arama motorları sayfayı yeniden tarasın
+      if (listing?.status === "approved") {
+        notifyIndexNow([{ listingNo: toListingNo(data[0]?.listing_no) ?? listing.listingNo, title: data[0]?.title ?? listing.title }]);
+      }
 
       set((s) => ({
         listings: s.listings.map((l) =>
@@ -566,6 +573,9 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
         throw new Error("Veritabanı güncellenemedi (RLS politikasını kontrol edin)");
       }
       void logAdminAction("listing_rejected", "listing", id, { title: listing?.title ?? data[0]?.title, reason });
+      if (listing?.status === "approved") {
+        notifyIndexNow([{ listingNo: toListingNo(data[0]?.listing_no) ?? listing.listingNo, title: data[0]?.title ?? listing.title }]);
+      }
 
       set((s) => ({
         listings: s.listings.map((l) =>
@@ -598,7 +608,9 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
   },
 
   deleteListing: async (id: string, reason?: string) => {
+    const listing = get().listings.find((l) => l.id === id);
     await removeListingViaRpc(id, reason);
+    if (listing?.status === "approved") notifyIndexNow([listing]);
     // Yalnızca başarılı kaldırma işleminden sonra listeden çıkar
     set((s) => ({
       listings: s.listings.filter((l) => l.id !== id),
@@ -619,6 +631,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
       }
     }
     const idSet = new Set(removed);
+    notifyIndexNow(get().listings.filter((l) => idSet.has(l.id) && l.status === "approved"));
     set((s) => ({
       listings: s.listings.filter((l) => !idSet.has(l.id)),
     }));
