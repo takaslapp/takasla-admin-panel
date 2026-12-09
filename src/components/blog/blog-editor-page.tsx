@@ -520,7 +520,7 @@ export function BlogEditorPage({ id }: { id?: string }) {
               aria-label="Yazı başlığı"
               rows={1}
               maxLength={120}
-              className="field-sizing-content w-full resize-none bg-transparent text-[1.6rem] font-bold leading-tight text-ink outline-none placeholder:text-muted/50 sm:text-[2rem]"
+              className="field-sizing-content w-full resize-none overflow-hidden bg-transparent text-[1.6rem] font-bold leading-tight text-ink outline-none placeholder:text-muted/50 sm:text-[2rem]"
             />
             <div className="mt-3 border-t border-line pt-3">
               <div className="mb-1 flex items-center justify-between">
@@ -536,7 +536,7 @@ export function BlogEditorPage({ id }: { id?: string }) {
                 maxLength={260}
                 rows={2}
                 placeholder="Okuyucuya bu yazıda ne öğreneceğini 1-2 cümleyle anlatın."
-                className="field-sizing-content w-full resize-none bg-transparent text-base leading-relaxed text-ink/80 outline-none placeholder:text-muted/50"
+                className="field-sizing-content w-full resize-none overflow-hidden bg-transparent text-base leading-relaxed text-ink/80 outline-none placeholder:text-muted/50"
               />
             </div>
           </div>

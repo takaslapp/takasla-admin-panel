@@ -232,9 +232,6 @@ export function RichEditor({
   onChange: (doc: JSONContent) => void;
   onReady?: (editor: Editor) => void;
 }) {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const editorRef = useRef<Editor | null>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -295,6 +292,26 @@ export function RichEditor({
     if (editor) onReady?.(editor);
   }, [editor, onReady]);
 
+  // Araç çubuğu, editör hazır olduktan sonra ayrı bileşende kurulur: useEditorState
+  // null bir editörle başlatılırsa sonradan gelen editöre abone olmuyor ve sonsuza dek
+  // yükleniyor durumunda kalıyordu.
+  if (!editor) return <EditorSpinner />;
+  return <EditorBody editor={editor} />;
+}
+
+function EditorSpinner() {
+  return (
+    <div className="grid min-h-[28rem] place-items-center rounded-2xl border border-line bg-card text-sm text-muted">
+      <Loader2 className="size-5 animate-spin" />
+    </div>
+  );
+}
+
+function EditorBody({ editor }: { editor: Editor }) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
   const state = useEditorState({
     editor,
     selector: ({ editor: e }) =>
@@ -322,13 +339,7 @@ export function RichEditor({
         : null,
   });
 
-  if (!editor || !state) {
-    return (
-      <div className="grid min-h-[28rem] place-items-center rounded-2xl border border-line bg-card text-sm text-muted">
-        <Loader2 className="size-5 animate-spin" />
-      </div>
-    );
-  }
+  if (!state) return <EditorSpinner />;
 
   const chain = () => editor.chain().focus();
   const pickImage = () => fileRef.current?.click();
