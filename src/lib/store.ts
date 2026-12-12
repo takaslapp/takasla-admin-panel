@@ -43,6 +43,25 @@ async function fetchAllRows<T>(
   return all;
 }
 
+/** Boş gelen alanlarda panelde gösterilen metinler (veritabanına yazılmaz) */
+export const EMPTY_WANTS = "Belirtilmemiş";
+export const EMPTY_DESCRIPTION = "Açıklama girilmedi.";
+
+/** Yöneticinin düzeltebildiği ilan alanları; yalnızca değişenler gönderilir */
+export interface ListingEdits {
+  title?: string;
+  category?: string;
+  wants?: string;
+  description?: string;
+}
+
+const EDIT_FIELDS = [
+  { key: "title", column: "title", label: "Başlık" },
+  { key: "category", column: "category", label: "Kategori" },
+  { key: "wants", column: "wanted_item", label: "İstenen" },
+  { key: "description", column: "description", label: "Açıklama" },
+] as const;
+
 interface AdminStore {
   users: User[];
   listings: Listing[];
@@ -53,7 +72,8 @@ interface AdminStore {
   isLoading: boolean;
 
   fetchDashboardData: () => Promise<void>;
-  approveListing: (id: string) => Promise<void>;
+  approveListing: (id: string, options?: { editedByAdmin?: boolean }) => Promise<void>;
+  editListing: (id: string, edits: ListingEdits) => Promise<void>;
   requestRevision: (id: string, note: string) => Promise<void>;
   rejectListing: (id: string, reason: string) => Promise<void>;
   deleteListing: (id: string, reason?: string) => Promise<void>;
@@ -227,9 +247,9 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
             ownerUsername: ownerInfo.username,
             category: l.category || "Genel",
             city: l.location || "Türkiye",
-            wants: l.wanted_item || "Belirtilmemiş",
+            wants: l.wanted_item || EMPTY_WANTS,
             condition: l.condition_name || "Normal",
-            description: l.description || "Açıklama girilmedi.",
+            description: l.description || EMPTY_DESCRIPTION,
             status,
             created: createdFormatted,
             createdAt: l.created_at || dt.toISOString(),
@@ -434,7 +454,63 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
     }
   },
 
-  approveListing: async (id: string) => {
+  editListing: async (id, edits) => {
+    const listing = get().listings.find((l) => l.id === id);
+    if (!listing) throw new Error("İlan bulunamadı.");
+    if (listing.status === "completed" || listing.status === "takaslandi") {
+      throw new Error("Takaslanmış ilanlar düzenlenemez.");
+    }
+    const changes = EDIT_FIELDS.filter((f) => edits[f.key] !== undefined);
+    if (changes.length === 0) return;
+    const isLive = listing.status === "approved" || listing.status === "yayinda";
+
+    const { data, error } = await supabase
+      .from("listings")
+      .update(Object.fromEntries(changes.map((f) => [f.column, edits[f.key]])))
+      .eq("id", id)
+      .select();
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) throw new Error("Veritabanı güncellenemedi (RLS politikasını kontrol edin)");
+
+    void logAdminAction("listing_edited", "listing", id, {
+      title: edits.title ?? listing.title,
+      note: changes.map((f) => `${f.label}: "${listing[f.key]}" → "${edits[f.key]}"`).join("\n"),
+    });
+
+    // Veritabanı metin değişince ilanı yeniden onaya düşürürse, yayındaki ilan yayında kalsın
+    if (isLive && (data[0].status !== listing.status || data[0].is_active === false)) {
+      const { data: back, error: backError } = await supabase
+        .from("listings")
+        .update({ status: "approved", is_active: true })
+        .eq("id", id)
+        .select("id");
+      if (backError || !back?.length) {
+        void get().fetchDashboardData();
+        throw new Error("Metin kaydedildi ama ilan yeniden onaya düştü. Onay bekleyenlerden yayına al.");
+      }
+    }
+
+    const next: Partial<Listing> = { ...edits };
+    if (edits.wants === "") next.wants = EMPTY_WANTS;
+    if (edits.description === "") next.description = EMPTY_DESCRIPTION;
+    set((s) => ({ listings: s.listings.map((l) => (l.id === id ? { ...l, ...next } : l)) }));
+
+    if (isLive) {
+      const title = edits.title ?? listing.title;
+      notifyIndexNow([{ listingNo: listing.listingNo, title }]);
+      if (listing.ownerId) {
+        await sendListingNotificationPush({
+          userId: listing.ownerId,
+          title: `İlanınız Düzenlendi: ${title}`,
+          body: `"${title}" başlıklı ilanınızda küçük düzeltmeler yaptık. İlanınız yayında; değişiklikleri ilan sayfanızdan görebilirsiniz.`,
+          type: "listing_approved",
+          listingId: id,
+        });
+      }
+    }
+  },
+
+  approveListing: async (id, options) => {
     const listing = get().listings.find((l) => l.id === id);
     if (listing?.status === "completed" || listing?.status === "takaslandi") {
       console.warn("Tamamlanmış takas ilanı tekrar onaylanamaz:", id);
@@ -468,10 +544,12 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
 
       if (ownerId) {
         const isReApproval = (listing && listing.status === "revision_requested") || !!(listing && listing.adminNote);
-        const notifTitle = isReApproval
+        const notifTitle = isReApproval && !options?.editedByAdmin
           ? `İlanınız Tekrar Yayında: ${listingTitle}`
           : `İlanınız Yayında: ${listingTitle}`;
-        const notifMessage = isReApproval
+        const notifMessage = options?.editedByAdmin
+          ? `İlanınızda küçük düzeltmeler yapıp "${listingTitle}" başlığıyla yayına aldık. Değişiklikleri ilan sayfanızdan görebilirsiniz.`
+          : isReApproval
           ? `"${listingTitle}" başlıklı ilanınızdaki düzenlemeler onaylandı ve tekrar vitrinde yayına alındı.`
           : `"${listingTitle}" başlıklı ilanınız incelendi ve vitrinde yayına alındı.`;
 

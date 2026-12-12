@@ -1,10 +1,11 @@
-import { AlertTriangle, ArrowLeftRight, Check, Inbox, Package, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Check, Inbox, Package, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { CompletedSwapPair, Listing } from "@/lib/data";
 import { useAdminStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { AdminShell } from "./admin-shell";
+import { ListingEditSheet } from "./listing-edit-sheet";
 import { ListingDetailBody, ListingStatusBadge, ListingThumb } from "./listing-detail";
 import { REJECT_PRESET_GROUPS, REVISION_PRESET_GROUPS } from "@/lib/moderation-presets";
 import { Badge, Callout, EmptyState, FilterTabs, PresetGroups, SearchField, TextAreaField } from "./ui/kit";
@@ -54,6 +55,7 @@ export function ListingsPage() {
 
   // Pencereler
   const [previewListing, setPreviewListing] = useState<Listing | null>(null);
+  const [editTarget, setEditTarget] = useState<Listing | null>(null);
   const [revisionListing, setRevisionListing] = useState<Listing | null>(null);
   const [revisionNote, setRevisionNote] = useState("");
   const [rejectListingItem, setRejectListingItem] = useState<Listing | null>(null);
@@ -384,6 +386,16 @@ export function ListingsPage() {
                             {busyId === l.id ? "Onaylanıyor…" : "Onayla"}
                           </Button>
                         </div>
+                      ) : l.status === "revision_requested" ? (
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          <Button variant="secondary" size="md" onClick={() => openPreview(l)}>
+                            İncele
+                          </Button>
+                          <Button variant="primary" size="md" onClick={() => setEditTarget(l)}>
+                            <Pencil className="size-4" />
+                            Kendim düzelt
+                          </Button>
+                        </div>
                       ) : null}
                     </div>
                   </li>
@@ -524,6 +536,12 @@ export function ListingsPage() {
       >
         {liveListing ? (
           <>
+            {!isCompleted(liveListing) ? (
+              <Button variant="secondary" size="md" className="mb-4 w-full" onClick={() => setEditTarget(liveListing)}>
+                <Pencil className="size-4" />
+                Başlık ve açıklamayı düzelt
+              </Button>
+            ) : null}
             <ListingDetailBody listing={liveListing} />
             {!isCompleted(liveListing) ? (
               <div className="mt-6 border-t border-line pt-4 sm:hidden">
@@ -541,6 +559,9 @@ export function ListingsPage() {
           </>
         ) : null}
       </Sheet>
+
+      {/* PANELDEN DÜZELTME */}
+      <ListingEditSheet listing={editTarget} onClose={() => setEditTarget(null)} />
 
       {/* DÜZENLEME İSTEĞİ */}
       <Sheet

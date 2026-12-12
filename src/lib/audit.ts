@@ -48,6 +48,7 @@ export async function fetchAuditLog(limit = 100, offset = 0): Promise<AuditEntry
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   listing_removed: "İlan kaldırıldı",
   listing_approved: "İlan onaylandı",
+  listing_edited: "İlan düzenlendi",
   listing_rejected: "İlan reddedildi",
   listing_revision_requested: "Revizyon istendi",
   user_suspended: "Kullanıcı askıya alındı",
