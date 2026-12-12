@@ -1,6 +1,7 @@
 import { CheckCircle2, ChevronRight, Inbox, Lightbulb, PenLine, ShieldAlert } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
+import { isOnAir } from "@/lib/listing-expiry";
 import { useAdminStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { AdminShell } from "./admin-shell";
@@ -135,7 +136,7 @@ export function OverviewPage() {
   }, [fetchDashboardData]);
 
   const pendingListings = listings.filter((l) => l.status === "pending");
-  const activeListings = listings.filter((l) => l.status === "approved" || l.status === "yayinda");
+  const activeListings = listings.filter((l) => isOnAir(l));
   const revisionListings = listings.filter((l) => l.status === "revision_requested");
   const openReports = reports.filter((r) => r.status === "acik" || r.status === "inceleniyor");
   const openSuggestions = suggestions.filter((s) => s.status === "yeni" || s.status === "degerlendiriliyor");

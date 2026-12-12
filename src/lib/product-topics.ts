@@ -3,6 +3,7 @@
  * Kaynak: takasla-website/src/lib/takas-topics.ts. Orada ürün ya da kelime değişirse burası da güncellenmeli.
  */
 import type { Listing } from "./data";
+import { isOnAir } from "./listing-expiry";
 
 export interface ProductTopic {
   slug: string;
@@ -44,8 +45,7 @@ export interface TopicCityRow {
 export function countTopicsByCity(listings: Listing[], now = Date.now()): TopicCityRow[] {
   const rows = new Map<string, TopicCityRow>();
   for (const l of listings) {
-    if (l.status !== "approved" && l.status !== "yayinda") continue;
-    if (l.expiresAt && Date.parse(l.expiresAt) < now) continue;
+    if (!isOnAir(l, now)) continue;
     // Konum "İl, İlçe" biçiminde; ili belli olmayanlar "Türkiye" olarak gelir
     const city = l.city.split(",")[0].trim();
     if (!city || city === "Türkiye") continue;

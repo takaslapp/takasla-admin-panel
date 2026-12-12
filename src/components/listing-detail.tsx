@@ -1,6 +1,7 @@
 import { ArrowLeftRight, ImageOff, Package } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Listing, ListingStatus } from "@/lib/data";
+import { isExpired } from "@/lib/listing-expiry";
 import { cn } from "@/lib/utils";
 import { Badge, Callout, CopyId, DetailList, SectionLabel, type Tone } from "./ui/kit";
 
@@ -31,6 +32,17 @@ export function ListingStatusBadge({ status }: { status: ListingStatus }) {
     <Badge tone={m.tone} dot>
       {m.label}
     </Badge>
+  );
+}
+
+/** Durum rozeti; onaylı ama süresi bitmiş ilan "Yayında" görünmez */
+export function ListingBadge({ listing }: { listing: Listing }) {
+  return isExpired(listing) ? (
+    <Badge tone="mute" dot>
+      Süresi doldu
+    </Badge>
+  ) : (
+    <ListingStatusBadge status={listing.status} />
   );
 }
 
@@ -112,7 +124,7 @@ export function ListingDetailBody({ listing, notice }: { listing: Listing; notic
       <Gallery listing={listing} />
 
       <div className="flex flex-wrap items-center gap-2">
-        <ListingStatusBadge status={listing.status} />
+        <ListingBadge listing={listing} />
         <Badge>{listing.category}</Badge>
         {listing.condition ? <Badge>{listing.condition}</Badge> : null}
       </div>

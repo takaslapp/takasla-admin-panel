@@ -1,18 +1,21 @@
-import { AlertTriangle, ArrowLeftRight, Check, Inbox, Package, Pencil, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, BellRing, Check, Inbox, Package, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { CompletedSwapPair, Listing } from "@/lib/data";
+import { fetchAuditLog } from "@/lib/audit";
+import { sendTargetedAnnouncement } from "@/lib/fcm";
+import { expiryText, isExpired, isExpiringSoon, isOnAir, REMINDER_TITLE, reminderBody } from "@/lib/listing-expiry";
 import { useAdminStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { AdminShell } from "./admin-shell";
 import { ListingEditSheet } from "./listing-edit-sheet";
-import { ListingDetailBody, ListingStatusBadge, ListingThumb } from "./listing-detail";
+import { ListingBadge, ListingDetailBody, ListingStatusBadge, ListingThumb } from "./listing-detail";
 import { REJECT_PRESET_GROUPS, REVISION_PRESET_GROUPS } from "@/lib/moderation-presets";
 import { Badge, Callout, EmptyState, FilterTabs, PresetGroups, SearchField, TextAreaField } from "./ui/kit";
 import { Button } from "./ui/button";
 import { Sheet } from "./ui/sheet";
 
-type Tab = "all" | "pending" | "approved" | "completed" | "ongoing" | "revision_requested" | "rejected";
+type Tab = "all" | "pending" | "approved" | "expiring" | "expired" | "completed" | "ongoing" | "revision_requested" | "rejected";
 
 type DisplayItem = { kind: "single"; listing: Listing } | { kind: "pair"; pair: CompletedSwapPair };
 
@@ -29,6 +32,8 @@ function initialTabFromUrl(): Tab {
   if (sekme === "devam-eden") return "ongoing";
   if (sekme === "onay-bekleyen") return "pending";
   if (sekme === "yayinda") return "approved";
+  if (sekme === "suresi-dolan") return "expired";
+  if (sekme === "yakinda-dolacak") return "expiring";
   if (sekme === "tumu") return "all";
   if (sekme === "revizyon") return "revision_requested";
   if (sekme === "reddedilen") return "rejected";
@@ -84,10 +89,12 @@ export function ListingsPage() {
     [listings],
   );
   const pendingCount = useMemo(() => listings.filter((l) => l.status === "pending").length, [listings]);
-  const approvedCount = useMemo(() => listings.filter(isApproved).length, [listings]);
+  const approvedCount = useMemo(() => listings.filter((l) => isOnAir(l)).length, [listings]);
   // Tamamlanan takaslar ile kabul edilmiş ama henüz bitmemiş (devam eden) takaslar ayrı tutulur
   const finishedPairs = useMemo(() => completedSwapPairs.filter((p) => p.status === "completed"), [completedSwapPairs]);
   const ongoingPairs = useMemo(() => completedSwapPairs.filter((p) => p.status !== "completed"), [completedSwapPairs]);
+  const expiringCount = useMemo(() => listings.filter((l) => isExpiringSoon(l)).length, [listings]);
+  const expiredCount = useMemo(() => listings.filter((l) => isExpired(l)).length, [listings]);
   const revisionCount = useMemo(() => listings.filter((l) => l.status === "revision_requested").length, [listings]);
   const rejectedCount = useMemo(() => listings.filter((l) => l.status === "rejected").length, [listings]);
   const totalDisplayCount = uncompletedListings.length + finishedPairs.length;
@@ -107,11 +114,19 @@ export function ListingsPage() {
     const singles = (pred: (l: Listing) => boolean) =>
       listings.filter((l) => pred(l) && matchSingle(l)).map((listing) => ({ kind: "single" as const, listing }));
 
+    // Yakında dolacaklarda süresi en az kalan, dolanlarda en yeni dolan üstte
+    const byExpiry = (items: ReturnType<typeof singles>, dir: 1 | -1) =>
+      items.sort((a, b) => dir * (Date.parse(a.listing.expiresAt ?? "") - Date.parse(b.listing.expiresAt ?? "")));
+
     switch (activeTab) {
       case "pending":
         return singles((l) => l.status === "pending");
       case "approved":
-        return singles(isApproved);
+        return singles((l) => isOnAir(l));
+      case "expiring":
+        return byExpiry(singles((l) => isExpiringSoon(l)), 1);
+      case "expired":
+        return byExpiry(singles((l) => isExpired(l)), -1);
       case "revision_requested":
         return singles((l) => l.status === "revision_requested");
       case "rejected":
@@ -262,12 +277,74 @@ export function ListingsPage() {
     }
   };
 
+  /* ---------------- Süresi dolan ilan hatırlatması ---------------- */
+
+  // Gönderilen hatırlatmalar işlem kaydından okunur; başka cihazdan gönderilmiş olan da görünür
+  const [sentReminders, setSentReminders] = useState<{ key: string; at: number }[]>([]);
+  const [remindTarget, setRemindTarget] = useState<Listing | null>(null);
+  const reminderKey = (l: Listing) => `${l.ownerId}|${reminderBody(l)}`;
+
+  useEffect(() => {
+    if (activeTab !== "expired") return;
+    let alive = true;
+    void fetchAuditLog(500).then((entries) => {
+      if (!alive) return;
+      const fromLog = entries
+        .filter((e) => e.action === "announcement_targeted" && e.details?.title === REMINDER_TITLE)
+        .map((e) => ({ key: `${e.target_id}|${String(e.details.body)}`, at: Date.parse(e.created_at) }));
+      setSentReminders((prev) => [...prev, ...fromLog]);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeTab]);
+
+  const isReminded = (l: Listing) =>
+    sentReminders.some((r) => r.key === reminderKey(l) && r.at >= Date.parse(l.expiresAt ?? ""));
+
+  const handleConfirmRemind = async () => {
+    if (!remindTarget || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const res = await sendTargetedAnnouncement({
+        userIdOrUsername: remindTarget.ownerId,
+        title: REMINDER_TITLE,
+        body: reminderBody(remindTarget),
+      });
+      if (!res.success) {
+        toast.error(`Hatırlatma gönderilemedi: ${res.error || "İşlem tamamlanamadı"}`);
+        return;
+      }
+      const key = reminderKey(remindTarget);
+      setSentReminders((prev) => [...prev, { key, at: Date.now() }]);
+      toast.success(`${remindTarget.ownerName} kullanıcısına hatırlatma gönderildi.`);
+      setRemindTarget(null);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const remindButton = (l: Listing, size: "sm" | "md") =>
+    isReminded(l) ? (
+      <Button variant="secondary" size={size} disabled>
+        <Check className="size-3.5" />
+        Hatırlatıldı
+      </Button>
+    ) : (
+      <Button variant="primary" size={size} disabled={!l.ownerId} onClick={() => setRemindTarget(l)}>
+        <BellRing className="size-3.5" />
+        Hatırlat
+      </Button>
+    );
+
   /* ---------------- Görünüm ---------------- */
 
   const tabs = [
     { value: "all" as const, label: "Tümü", count: totalDisplayCount },
     { value: "pending" as const, label: "Onay bekleyen", count: pendingCount, attention: true },
     { value: "approved" as const, label: "Yayında", count: approvedCount },
+    { value: "expiring" as const, label: "Yakında dolacak", count: expiringCount },
+    { value: "expired" as const, label: "Süresi dolan", count: expiredCount },
     { value: "completed" as const, label: "Takaslananlar", count: finishedPairs.length },
     { value: "ongoing" as const, label: "Devam eden takaslar", count: ongoingPairs.length },
     { value: "revision_requested" as const, label: "Revizyon", count: revisionCount },
@@ -279,6 +356,8 @@ export function ListingsPage() {
     all: "Henüz ilan yok",
     pending: "Onay bekleyen ilan yok",
     approved: "Yayında ilan yok",
+    expiring: "7 gün içinde süresi dolacak ilan yok",
+    expired: "Süresi dolan ilan yok",
     completed: "Tamamlanan takas yok",
     ongoing: "Devam eden takas yok",
     revision_requested: "Düzenleme istenen ilan yok",
@@ -366,8 +445,8 @@ export function ListingsPage() {
                             {l.ownerName} · {l.city}
                           </span>
                           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            <ListingStatusBadge status={l.status} />
-                            <span className="text-xs text-muted">{l.created}</span>
+                            <ListingBadge listing={l} />
+                            <span className="text-xs text-muted">{expiryText(l) ?? l.created}</span>
                           </span>
                         </span>
                       </button>
@@ -395,6 +474,13 @@ export function ListingsPage() {
                             <Pencil className="size-4" />
                             Kendim düzelt
                           </Button>
+                        </div>
+                      ) : isExpired(l) ? (
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          <Button variant="secondary" size="md" onClick={() => openPreview(l)}>
+                            İncele
+                          </Button>
+                          {remindButton(l, "md")}
                         </div>
                       ) : null}
                     </div>
@@ -461,7 +547,8 @@ export function ListingsPage() {
                       </td>
                       <td className="hidden whitespace-nowrap px-2 py-3 text-xs text-muted xl:table-cell">{l.created}</td>
                       <td className="px-2 py-3">
-                        <ListingStatusBadge status={l.status} />
+                        <ListingBadge listing={l} />
+                        {expiryText(l) ? <p className="mt-1 text-xs text-muted">{expiryText(l)}</p> : null}
                       </td>
                       <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                         {l.status === "pending" ? (
@@ -478,6 +565,13 @@ export function ListingsPage() {
                               <Check className="size-3.5" />
                               Onayla
                             </Button>
+                          </div>
+                        ) : isExpired(l) ? (
+                          <div className="flex justify-end gap-2">
+                            <Button variant="secondary" size="sm" onClick={() => openPreview(l)}>
+                              İncele
+                            </Button>
+                            {remindButton(l, "sm")}
                           </div>
                         ) : (
                           <Button variant="secondary" size="sm" onClick={() => openPreview(l)}>
@@ -557,6 +651,33 @@ export function ListingsPage() {
               </div>
             ) : null}
           </>
+        ) : null}
+      </Sheet>
+
+      {/* SÜRESİ DOLAN İLAN HATIRLATMASI */}
+      <Sheet
+        variant="center"
+        open={!!remindTarget}
+        busy={isSubmitting}
+        onClose={() => setRemindTarget(null)}
+        title="Hatırlatma gönderilsin mi?"
+        description={remindTarget ? `Alıcı: ${remindTarget.ownerName}` : undefined}
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="secondary" size="md" disabled={isSubmitting} onClick={() => setRemindTarget(null)}>
+              Vazgeç
+            </Button>
+            <Button variant="primary" size="md" disabled={isSubmitting} onClick={handleConfirmRemind}>
+              {isSubmitting ? "Gönderiliyor…" : "Evet, gönder"}
+            </Button>
+          </div>
+        }
+      >
+        {remindTarget ? (
+          <div className="rounded-xl border border-line bg-shell/50 p-3 text-sm text-ink">
+            <p className="font-semibold">{REMINDER_TITLE}</p>
+            <p className="mt-0.5">{reminderBody(remindTarget)}</p>
+          </div>
         ) : null}
       </Sheet>
 

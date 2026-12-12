@@ -478,7 +478,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
     });
 
     // Veritabanı metin değişince ilanı yeniden onaya düşürürse, yayındaki ilan yayında kalsın
-    if (isLive && (data[0].status !== listing.status || data[0].is_active === false)) {
+    if (isLive && data[0].status !== "approved" && data[0].status !== "yayinda") {
       const { data: back, error: backError } = await supabase
         .from("listings")
         .update({ status: "approved", is_active: true })
@@ -502,7 +502,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
         await sendListingNotificationPush({
           userId: listing.ownerId,
           title: `İlanınız Düzenlendi: ${title}`,
-          body: `"${title}" başlıklı ilanınızda küçük düzeltmeler yaptık. İlanınız yayında; değişiklikleri ilan sayfanızdan görebilirsiniz.`,
+          body: `"${title}" başlıklı ilanınızda küçük düzeltmeler yaptık. Değişiklikleri ilan sayfanızdan görebilirsiniz.`,
           type: "listing_approved",
           listingId: id,
         });

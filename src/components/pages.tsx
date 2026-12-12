@@ -25,6 +25,7 @@ import {
   YAxis,
 } from "recharts";
 import type { SuggestionStatus } from "@/lib/data";
+import { isOnAir } from "@/lib/listing-expiry";
 import { useAdminStore } from "@/lib/store";
 import { AdminShell, Panel, StatusChip } from "./admin-shell";
 import { TopicCityPanel } from "./topic-city-panel";
@@ -427,7 +428,7 @@ export function AnalyticsPage() {
     }));
   })();
 
-  const liveListings = listings.filter((l) => l.status === "approved" || l.status === "yayinda").length;
+  const liveListings = listings.filter((l) => isOnAir(l)).length;
   const visibleListings = listings.filter((l) => l.status !== "deleted").length;
 
   return (
