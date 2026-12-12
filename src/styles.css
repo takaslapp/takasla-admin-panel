@@ -68,6 +68,20 @@
   }
 }
 
+/* iPhone'da Safari, yazısı 16px'ten küçük bir alana dokununca sayfayı kendiliğinden yakınlaştırır.
+   Dokunmatik cihazlarda ve dar ekranda küçük yazılı alanlar 16px olur; masaüstü görünümü değişmez.
+   Katman dışında durduğu için text-sm / text-xs sınıflarının önüne geçer. */
+@media (pointer: coarse), (max-width: 767px) {
+  :is(input, textarea, select):is([class*="text-sm"], [class*="text-xs"]) {
+    font-size: 16px;
+  }
+}
+
+/* Çift dokunuşta yakınlaştırma olmasın; iki parmakla yakınlaştırma çalışmaya devam eder. */
+html {
+  touch-action: manipulation;
+}
+
 /* Utility for smooth scroll without visible bar */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

@@ -42,6 +42,8 @@ export type Listing = {
   created: string;
   /** ISO tarih (analitik için) */
   createdAt?: string;
+  /** Yayın süresinin bittiği tarih */
+  expiresAt?: string;
   adminNote?: string;
   images: string[];
   rejectReason?: string;

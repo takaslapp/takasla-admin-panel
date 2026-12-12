@@ -9,6 +9,12 @@ import { handle, UserAvatar } from "@/components/user-detail-sheet";
 import { useAdminStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {
+  NOTIFICATION_TEMPLATES,
+  TEMPLATE_CATEGORY_LABEL,
+  type NotificationTemplate,
+  type TemplateCategory,
+} from "@/lib/notification-templates";
+import {
   sendBroadcastAnnouncement,
   sendTargetedAnnouncement,
   fetchFcmStats,
@@ -18,94 +24,6 @@ import {
   clearAllAnnouncementHistory,
   type AnnouncementRecord,
 } from "@/lib/fcm";
-
-interface TemplateItem {
-  id: string;
-  category: "bayram" | "yas" | "sistem" | "kampanya";
-  label: string;
-  title: string;
-  body: string;
-}
-
-const CATEGORY_LABEL: Record<TemplateItem["category"], string> = {
-  bayram: "Bayram",
-  yas: "Yas ve taziye",
-  sistem: "Sistem",
-  kampanya: "Kampanya",
-};
-
-const TEMPLATES: TemplateItem[] = [
-  {
-    id: "ramazan",
-    category: "bayram",
-    label: "Ramazan Bayramı",
-    title: "Ramazan Bayramınız Kutlu Olsun! 🍬",
-    body: "Sevdiklerinizle birlikte sağlıklı, huzurlu ve bereketli bir bayram geçirmenizi dileriz. Takasla ailesi iyi bayramlar diler!",
-  },
-  {
-    id: "kurban",
-    category: "bayram",
-    label: "Kurban Bayramı",
-    title: "Kurban Bayramınız Kutlu Olsun! 🐑",
-    body: "Tüm İslam aleminin ve Takasla ailesinin Kurban Bayramı'nı tebrik eder, sağlık, huzur ve esenlikler dileriz.",
-  },
-  {
-    id: "cumhuriyet",
-    category: "bayram",
-    label: "29 Ekim Cumhuriyet Bayramı",
-    title: "Cumhuriyet Bayramımız Kutlu Olsun! 🇹🇷",
-    body: "Cumhuriyetimizin kurucusu Gazi Mustafa Kemal Atatürk ve silah arkadaşlarını saygı, minnet ve rahmetle anıyoruz.",
-  },
-  {
-    id: "zafer",
-    category: "bayram",
-    label: "30 Ağustos Zafer Bayramı",
-    title: "30 Ağustos Zafer Bayramımız Kutlu Olsun! 🇹🇷",
-    body: "Büyük Taarruz ve Zafer Bayramımızın yıl dönümünde milletimizin bağımsızlık meşalesini gururla selamlıyoruz.",
-  },
-  {
-    id: "yas_afet",
-    category: "yas",
-    label: "Milli yas ve afet başsağlığı",
-    title: "Milletimizin Başı Sağ Olsun 🖤",
-    body: "Meydana gelen elim hadisede hayatını kaybeden vatandaşlarımıza Allah'tan rahmet, yaralılarımıza acil şifalar diliyoruz. Kalbimiz sizinle.",
-  },
-  {
-    id: "yas_taziye",
-    category: "yas",
-    label: "Taziye ve başsağlığı",
-    title: "Derin Üzüntü İçindeyiz 🖤",
-    body: "Yaşanan acı hadiseyi büyük bir üzüntüyle öğrenmiş bulunuyoruz. Vefat edenlere rahmet, kederli ailelerine sabır ve metanet dileriz.",
-  },
-  {
-    id: "guncelleme",
-    category: "sistem",
-    label: "Yeni sürüm güncellemesi",
-    title: "Takasla'da Yeni Bir Sürüm Yayında! 🎉",
-    body: "Daha akıcı bir deneyim ve yeni özellikler için uygulamayı App Store / Google Play üzerinden güncellemeyi unutmayın!",
-  },
-  {
-    id: "bakim",
-    category: "sistem",
-    label: "Planlı sistem bakımı",
-    title: "Sistem Bakımı Bilgilendirmesi ⚙️",
-    body: "Sizlere daha kaliteli ve kesintisiz hizmet sunmak amacıyla bu gece kısa süreli bir altyapı iyileştirmesi yapılacaktır.",
-  },
-  {
-    id: "haftasonu",
-    category: "kampanya",
-    label: "Hafta sonu takas zamanı",
-    title: "Hafta Sonu Takas Zamanı! ✨",
-    body: "Evinizdeki eşyaları değerlendirmenin tam vakti. Yeni eklenen ilanları keşfet ve ilk takas teklifini anında yap!",
-  },
-  {
-    id: "ilan_ver",
-    category: "kampanya",
-    label: "İlk ilanını oluştur",
-    title: "İlanını Ver, Takaslamaya Başla! 🤝",
-    body: "Paraya gerek yok! İhtiyaç duymadığın bir ürünü yükle, binlerce ilan arasından beğendiğin eşyalarla kolayca takasla.",
-  },
-];
 
 const QUICK_EMOJIS = ["🍬", "🐑", "🇹🇷", "🖤", "📢", "🚀", "🎉", "✨", "🤝", "💬", "⚠️", "🔔"];
 
@@ -155,6 +73,7 @@ export function NotificationsPage() {
   const [userSearchQuery, setUserSearchQuery] = useState("");
   const [inAppNotif, setInAppNotif] = useState(true);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [templateCategory, setTemplateCategory] = useState<TemplateCategory>("takas");
 
   useEffect(() => {
     if (users.length === 0) fetchDashboardData();
@@ -218,7 +137,7 @@ export function NotificationsPage() {
   const scrollToComposer = () =>
     document.getElementById("bildirim-olusturucu")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
-  const handleSelectTemplate = (t: TemplateItem) => {
+  const handleSelectTemplate = (t: NotificationTemplate) => {
     setTitle(t.title);
     setBody(t.body);
     setTemplatesOpen(false);
@@ -711,26 +630,40 @@ export function NotificationsPage() {
 
       {/* ŞABLONLAR */}
       <Sheet open={templatesOpen} onClose={() => setTemplatesOpen(false)} title="Hazır şablonlar" size="md">
-        <div className="space-y-5">
-          {(Object.keys(CATEGORY_LABEL) as TemplateItem["category"][]).map((cat) => (
-            <div key={cat}>
-              <h3 className="mb-2 text-xs font-semibold text-muted">{CATEGORY_LABEL[cat]}</h3>
-              <ul className="divide-y divide-line rounded-xl border border-line">
-                {TEMPLATES.filter((t) => t.category === cat).map((t) => (
-                  <li key={t.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleSelectTemplate(t)}
-                      className="block w-full px-3 py-2.5 text-left hover:bg-shell/60"
-                    >
-                      <span className="block text-sm font-medium text-ink">{t.label}</span>
-                      <span className="mt-0.5 line-clamp-1 block text-xs text-muted">{t.body}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        <div className="space-y-4">
+          <div role="group" aria-label="Şablon türü" className="flex flex-wrap gap-1.5">
+            {(Object.keys(TEMPLATE_CATEGORY_LABEL) as TemplateCategory[]).map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={templateCategory === cat}
+                onClick={() => setTemplateCategory(cat)}
+                className={cn(
+                  "h-9 rounded-full border px-3 text-xs font-medium transition-colors",
+                  templateCategory === cat
+                    ? "border-forest bg-forest text-card"
+                    : "border-line bg-card text-ink hover:bg-shell",
+                )}
+              >
+                {TEMPLATE_CATEGORY_LABEL[cat]}
+              </button>
+            ))}
+          </div>
+          <ul className="divide-y divide-line rounded-xl border border-line">
+            {NOTIFICATION_TEMPLATES.filter((t) => t.category === templateCategory).map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTemplate(t)}
+                  className="block w-full px-3 py-3 text-left hover:bg-shell/60"
+                >
+                  <span className="block text-xs text-muted">{t.label}</span>
+                  <span className="mt-0.5 block text-sm font-medium text-ink">{t.title}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-muted">{t.body}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       </Sheet>
 

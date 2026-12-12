@@ -60,6 +60,68 @@ function SectionCard({
   );
 }
 
+/** Bugün, dün, son 7 gün ve ondan önceki 7 günde eklenen kayıt sayısı (yerel saate göre) */
+function countRecent(items: { createdAt?: string }[]) {
+  const now = new Date();
+  const dayStart = (daysAgo: number) =>
+    new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).getTime();
+  const [today, yesterday, week, prevWeek] = [dayStart(0), dayStart(1), dayStart(6), dayStart(13)];
+  const out = { today: 0, yesterday: 0, week: 0, prevWeek: 0 };
+  for (const item of items) {
+    const t = item.createdAt ? Date.parse(item.createdAt) : NaN;
+    if (Number.isNaN(t)) continue;
+    if (t >= today) out.today++;
+    else if (t >= yesterday) out.yesterday++;
+    if (t >= week) out.week++;
+    else if (t >= prevWeek) out.prevWeek++;
+  }
+  return out;
+}
+
+function RecentStat({
+  label,
+  value,
+  before,
+  beforeLabel,
+  showDiff = false,
+}: {
+  label: string;
+  value: number;
+  before: number;
+  beforeLabel: string;
+  showDiff?: boolean;
+}) {
+  const diff = value - before;
+  return (
+    <div className="min-w-0 px-4 py-3">
+      <p className="text-xs text-muted">{label}</p>
+      <p className="mt-1 flex items-baseline gap-2">
+        <span className="text-2xl font-semibold tabular-nums tracking-tight text-ink">{value}</span>
+        {showDiff && diff !== 0 ? (
+          <span className={cn("text-xs font-semibold tabular-nums", diff > 0 ? "text-forest" : "text-warn")}>
+            {diff > 0 ? `+${diff}` : `−${-diff}`}
+          </span>
+        ) : null}
+      </p>
+      <p className="mt-0.5 text-xs text-muted">
+        {beforeLabel}: {before}
+      </p>
+    </div>
+  );
+}
+
+function RecentCard({ title, items }: { title: string; items: { createdAt?: string }[] }) {
+  const c = useMemo(() => countRecent(items), [items]);
+  return (
+    <SectionCard title={title}>
+      <div className="grid grid-cols-2 divide-x divide-line">
+        <RecentStat label="Bugün" value={c.today} before={c.yesterday} beforeLabel="Dün" />
+        <RecentStat label="Son 7 gün" value={c.week} before={c.prevWeek} beforeLabel="Önceki 7 gün" showDiff />
+      </div>
+    </SectionCard>
+  );
+}
+
 export function OverviewPage() {
   const fetchDashboardData = useAdminStore((s) => s.fetchDashboardData);
   const listings = useAdminStore((s) => s.listings);
@@ -175,6 +237,12 @@ export function OverviewPage() {
             </ul>
           )}
         </SectionCard>
+
+        {/* YENİ KAYITLAR */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <RecentCard title="Yeni üye" items={users} />
+          <RecentCard title="Yeni ilan" items={listings} />
+        </div>
 
         {/* SAYILAR */}
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -233,6 +233,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
             status,
             created: createdFormatted,
             createdAt: l.created_at || dt.toISOString(),
+            expiresAt: l.expires_at || undefined,
             adminNote: l.admin_note || undefined,
             images: imagesList,
           };

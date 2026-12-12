@@ -27,6 +27,7 @@ import {
 import type { SuggestionStatus } from "@/lib/data";
 import { useAdminStore } from "@/lib/store";
 import { AdminShell, Panel, StatusChip } from "./admin-shell";
+import { TopicCityPanel } from "./topic-city-panel";
 import { Button } from "./ui/button";
 
 function Toolbar({
@@ -517,6 +518,8 @@ export function AnalyticsPage() {
             )}
           </Panel>
         </div>
+
+        <TopicCityPanel />
       </div>
     </AdminShell>
   );
