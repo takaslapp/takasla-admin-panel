@@ -134,9 +134,9 @@ export const NOTIFICATION_TEMPLATES: NotificationTemplate[] = [
   {
     id: "teklif_sure",
     category: "takas",
-    label: "Teklifler 24 saat geçerli",
+    label: "Teklifler 3 gün geçerli",
     title: "Tekliflerine göz attın mı? ⏳",
-    body: "Takas teklifleri 24 saat geçerlidir. Bekleyen teklifin varsa süresi dolmadan yanıtla.",
+    body: "Takas teklifleri 3 gün geçerlidir. Bekleyen teklifin varsa süresi dolmadan yanıtla.",
   },
   {
     id: "aktif_takas",

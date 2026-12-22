@@ -14,7 +14,8 @@ const CSP = [
   "font-src 'self' https://fonts.gstatic.com data:",
   // İlan ve banner görselleri farklı depolama alanlarından gelir
   "img-src 'self' data: blob: https:",
-  `connect-src 'self' ${SUPABASE} wss://supabase.takaslapp.com https://*.r2.cloudflarestorage.com`,
+  // takaslapp.com: ilan ve blog değişikliklerini arama motorlarına bildiren /api/indexnow
+  `connect-src 'self' ${SUPABASE} wss://supabase.takaslapp.com https://takaslapp.com https://*.r2.cloudflarestorage.com`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

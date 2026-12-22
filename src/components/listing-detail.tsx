@@ -1,7 +1,9 @@
-import { ArrowLeftRight, ImageOff, Package } from "lucide-react";
-import { useEffect, useState } from "react";
+import { AlertTriangle, ArrowLeftRight, ExternalLink, ImageOff, Package } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import type { Listing, ListingStatus } from "@/lib/data";
-import { isExpired } from "@/lib/listing-expiry";
+import { isExpired, isOnAir } from "@/lib/listing-expiry";
+import { ownerInsight } from "@/lib/owner-insight";
+import { useAdminStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { Badge, Callout, CopyId, DetailList, SectionLabel, type Tone } from "./ui/kit";
 
@@ -85,7 +87,9 @@ function Gallery({ listing }: { listing: Listing }) {
   return (
     <div className="space-y-2">
       <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-line bg-shell sm:aspect-video">
-        <img src={images[index] || images[0]} alt={listing.title} className="size-full object-contain" />
+        <a href={images[index] || images[0]} target="_blank" rel="noreferrer" title="Fotoğrafı tam boy aç">
+          <img src={images[index] || images[0]} alt={listing.title} className="size-full object-contain" />
+        </a>
         {images.length > 1 ? (
           <span className="absolute bottom-2 right-2 rounded-md bg-ink/75 px-2 py-0.5 text-xs font-medium text-card">
             {index + 1} / {images.length}
@@ -116,7 +120,19 @@ function Gallery({ listing }: { listing: Listing }) {
 }
 
 /** İlan detay çekmecesinin içeriği (ilanlar ve şikayetler sayfalarında ortak) */
-export function ListingDetailBody({ listing, notice }: { listing: Listing; notice?: React.ReactNode }) {
+export function ListingDetailBody({
+  listing,
+  notice,
+  onOpenListing,
+}: {
+  listing: Listing;
+  notice?: React.ReactNode;
+  /** Verilirse kopya uyarısındaki ilan tıklanınca açılır */
+  onOpenListing?: (l: Listing) => void;
+}) {
+  const listings = useAdminStore((s) => s.listings);
+  const owner = useAdminStore((s) => s.users.find((u) => u.id === listing.ownerId));
+  const insight = useMemo(() => ownerInsight(listing, listings), [listing, listings]);
   const isCompleted = listing.status === "completed" || listing.status === "takaslandi";
   return (
     <div className="space-y-5">
@@ -133,6 +149,26 @@ export function ListingDetailBody({ listing, notice }: { listing: Listing; notic
         <Callout tone="warn">
           <p className="font-semibold">Yönetici notu (düzenleme / red nedeni)</p>
           <p className="mt-0.5 whitespace-pre-wrap">{listing.adminNote}</p>
+        </Callout>
+      ) : null}
+
+      {insight.duplicates.length > 0 ? (
+        <Callout tone="warn" icon={AlertTriangle}>
+          <p className="font-semibold">Bu üyenin aynı başlıkta başka ilanı var</p>
+          <ul className="mt-1 space-y-1">
+            {insight.duplicates.map((d) => (
+              <li key={d.id}>
+                {onOpenListing ? (
+                  <button type="button" className="text-left underline underline-offset-2" onClick={() => onOpenListing(d)}>
+                    {d.title}
+                  </button>
+                ) : (
+                  d.title
+                )}{" "}
+                · {listingStatusMeta(d.status).label}
+              </li>
+            ))}
+          </ul>
         </Callout>
       ) : null}
 
@@ -164,11 +200,28 @@ export function ListingDetailBody({ listing, notice }: { listing: Listing; notic
           items={[
             { label: "İlan sahibi", value: listing.ownerName },
             { label: "Kullanıcı adı", value: <span className="font-mono text-xs">{listing.ownerUsername || "—"}</span> },
+            {
+              label: "Diğer ilanları",
+              value: `${insight.live} yayında, ${insight.completed} takaslandı, ${insight.rejected} reddedildi`,
+            },
+            { label: "Üyelik", value: owner?.joined.split(" ")[0] ?? "—" },
             { label: "Konum", value: listing.city },
             { label: "Eklenme", value: listing.created },
           ]}
         />
       </div>
+
+      {listing.listingNo && isOnAir(listing) ? (
+        <a
+          href={`https://takaslapp.com/ilan/${listing.listingNo}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-forest hover:underline"
+        >
+          <ExternalLink className="size-4" />
+          Sitede gör
+        </a>
+      ) : null}
 
       <div className="rounded-xl border border-line">
         <CopyId label="İlan ID" value={listing.id} />

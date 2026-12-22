@@ -9,8 +9,9 @@ import {
 import { Loader2 } from "lucide-react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
-import { useAdminStore } from "@/lib/store";
+import { startAdminData, stopAdminData } from "@/lib/store";
 import { AdminLogin } from "@/components/admin-login";
+import { Button } from "@/components/ui/button";
 
 interface AuthContextType {
   user: User | null;
@@ -30,7 +31,7 @@ export function useAuth() {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [authStatus, setAuthStatus] = useState<
-    "loading" | "authenticated" | "unauthenticated"
+    "loading" | "authenticated" | "unauthenticated" | "unreachable"
   >("loading");
   const [adminUser, setAdminUser] = useState<User | null>(null);
   const [adminRole, setAdminRole] = useState<string | null>(null);
@@ -38,10 +39,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await supabase.auth.signOut();
+      // "local": yalnızca bu tarayıcı çıkar; yöneticinin telefondaki Takasla oturumu kapanmaz
+      await supabase.auth.signOut({ scope: "local" });
     } catch (err) {
       console.error("Çıkış hatası:", err);
     } finally {
+      stopAdminData();
       setAdminUser(null);
       setAdminRole(null);
       setAuthStatus("unauthenticated");
@@ -51,11 +54,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Kullanıcının profiles.role değerini doğrula
   const verifyAdminRole = useCallback(async (user: User): Promise<boolean> => {
     try {
-      const { data: profile, error } = await supabase
-        .rpc("get_my_profile");
+      const { data: profile, error } = await supabase.rpc("get_my_profile");
 
-      if (error || !profile || profile.role !== "admin") {
-        await supabase.auth.signOut();
+      // Bağlantı ya da sunucu hatası yetkisizlik değildir: oturumu kapatma, tekrar denet
+      if (error) {
+        console.error("Admin yetki kontrol hatası:", error);
+        setAuthStatus("unreachable");
+        return false;
+      }
+
+      if (!profile || profile.role !== "admin") {
+        await supabase.auth.signOut({ scope: "local" });
         setAdminUser(null);
         setAdminRole(null);
         setAuthStatus("unauthenticated");
@@ -67,17 +76,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAdminRole(profile.role);
       setAuthStatus("authenticated");
       setInitialError(null);
-
-      // Veritabanı verilerini yükle
-      useAdminStore.getState().fetchDashboardData();
+      startAdminData();
       return true;
     } catch (err) {
       console.error("Admin yetki kontrol hatası:", err);
-      await supabase.auth.signOut();
-      setAdminUser(null);
-      setAdminRole(null);
-      setAuthStatus("unauthenticated");
-      setInitialError("Yetki doğrulaması sırasında bir hata oluştu.");
+      setAuthStatus("unreachable");
       return false;
     }
   }, []);
@@ -119,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!isMounted) return;
 
       if (event === "SIGNED_OUT" || !session) {
+        stopAdminData();
         setAdminUser(null);
         setAdminRole(null);
         setAuthStatus("unauthenticated");
@@ -137,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAdminRole(role);
     setAuthStatus("authenticated");
     setInitialError(null);
-    useAdminStore.getState().fetchDashboardData();
+    startAdminData();
   };
 
   // 1. Session ve Rol Kontrol Ediliyor (Yükleme Ekranı)
@@ -155,6 +159,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-2.5 text-accent text-sm font-medium">
             <Loader2 className="size-4 animate-spin text-accent" />
             <span>Yönetici oturumu doğrulanıyor...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus === "unreachable") {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-bg p-4">
+        <div role="alert" className="w-full max-w-sm rounded-2xl bg-card p-6 text-center">
+          <h1 className="text-base font-semibold text-ink">Sunucuya ulaşılamadı</h1>
+          <p className="mt-1 text-sm text-muted">
+            Oturumun açık kaldı. İnternet bağlantını kontrol edip tekrar dene.
+          </p>
+          <div className="mt-5 flex flex-col gap-2">
+            <Button variant="primary" size="md" onClick={() => window.location.reload()}>
+              Tekrar dene
+            </Button>
+            <Button variant="secondary" size="md" onClick={logout}>
+              Çıkış yap
+            </Button>
           </div>
         </div>
       </div>

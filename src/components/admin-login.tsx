@@ -68,7 +68,7 @@ export function AdminLogin({ initialError, onSuccess }: AdminLoginProps) {
         .rpc("get_my_profile");
 
       if (profileError) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "local" });
         setError("Kullanıcı yetkisi doğrulanamadı. Lütfen tekrar deneyiniz.");
         setIsSubmitting(false);
         return;
@@ -76,7 +76,7 @@ export function AdminLogin({ initialError, onSuccess }: AdminLoginProps) {
 
       // 3. YALNIZCA role === "admin" ise erişim ver
       if (!profile || profile.role !== "admin") {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: "local" });
         setError("Bu hesabın yönetici yetkisi bulunmuyor.");
         setIsSubmitting(false);
         return;

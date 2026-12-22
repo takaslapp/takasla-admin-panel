@@ -22,6 +22,8 @@ export type User = {
   joined: string;
   createdAt?: string;
   role: string;
+  rating?: number;
+  swapCount?: number;
 };
 
 export type Listing = {
@@ -53,8 +55,11 @@ export type CompletedSwapPair = {
   id: string;
   offerId?: string;
   itemA: Listing;
-  itemB: Listing;
+  /** Karşı ilanın kaydı bulunamadıysa null */
+  itemB: Listing | null;
   date: string;
+  /** Devam eden takasta kabul zamanı (ms) */
+  acceptedAt?: number;
   status?: "accepted" | "completed";
 };
 

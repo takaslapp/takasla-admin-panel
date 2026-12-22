@@ -12,12 +12,14 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Listing, Report, ReportStatus, User } from "@/lib/data";
+import { matchesSearch } from "@/lib/search";
 import { useAdminStore } from "@/lib/store";
 import { fetchSuspensions, type Suspension } from "@/lib/suspensions";
+import { REJECT_PRESET_GROUPS } from "@/lib/moderation-presets";
 import { cn } from "@/lib/utils";
 import { AdminShell } from "./admin-shell";
 import { ListingDetailBody, ListingThumb } from "./listing-detail";
-import { Badge, Callout, CopyId, EmptyState, FilterTabs, SearchField, SectionLabel, SelectField, TextAreaField, type Tone } from "./ui/kit";
+import { Badge, Callout, CopyId, EmptyState, FilterTabs, PresetGroups, SearchField, SectionLabel, SelectField, TextAreaField, type Tone } from "./ui/kit";
 import { Button } from "./ui/button";
 import { Sheet } from "./ui/sheet";
 import { UserDetailSheet } from "./user-detail-sheet";
@@ -134,12 +136,13 @@ export function ReportsPage() {
 
   const [actionModal, setActionModal] = useState<{ report: Report; action: ModerationAction } | null>(null);
   const [actionNote, setActionNote] = useState("");
+  const [ownerReason, setOwnerReason] = useState("");
   const [isActionSubmitting, setIsActionSubmitting] = useState(false);
 
   // Askı kayıtları (kullanıcı çekmecesindeki askıya alma bölümü için)
   const [suspensions, setSuspensions] = useState<Suspension[]>([]);
   const reloadSuspensions = () => {
-    fetchSuspensions().then(setSuspensions);
+    fetchSuspensions().then(setSuspensions, () => toast.error("Askı kayıtları yüklenemedi."));
   };
   useEffect(reloadSuspensions, []);
 
@@ -170,23 +173,19 @@ export function ReportsPage() {
   );
 
   const rows = useMemo(() => {
-    const query = q.trim().toLowerCase();
     return moderationReports.filter((r) => {
       if (tab === "open" && !isOpen(r)) return false;
       if (tab === "cozuldu" && r.status !== "cozuldu") return false;
       if (tab === "reddedildi" && r.status !== "reddedildi") return false;
       if (typeFilter !== "all" && r.rawType !== typeFilter) return false;
-      if (!query) return true;
-      return `${r.subject} ${r.reporter} ${r.target} ${r.reportedUserName ?? ""} ${r.cleanDetail || r.detail} ${r.type}`
-        .toLowerCase()
-        .includes(query);
+      return matchesSearch(q, r.subject, r.reporter, r.target, r.reportedUserName, r.cleanDetail || r.detail, r.type);
     });
   }, [moderationReports, tab, typeFilter, q]);
 
   const selected = useMemo(() => moderationReports.find((r) => r.id === selectedId) ?? null, [moderationReports, selectedId]);
 
-  const findListing = (report: Report) =>
-    listings.find((l) => l.id === report.targetId || l.title.toLowerCase() === report.target.toLowerCase());
+  // Yalnızca kimlikle eşleştirilir: aynı başlıklı başka bir ilan, yanlış kişinin askıya alınmasına yol açar
+  const findListing = (report: Report) => listings.find((l) => l.id === report.targetId);
 
   const handleInspectListing = (report: Report) => {
     const target = findListing(report);
@@ -205,30 +204,36 @@ export function ReportsPage() {
 
   const openActionModal = (report: Report, action: ModerationAction) => {
     setActionNote(defaultNoteFor(report, action));
+    setOwnerReason("");
     setActionModal({ report, action });
   };
 
   const handleConfirmAction = async () => {
     if (!actionModal) return;
+    if (actionModal.action === "delete_listing" && !ownerReason.trim()) {
+      toast.error("İlan sahibine gidecek kaldırma nedenini yaz.");
+      return;
+    }
     setIsActionSubmitting(true);
     try {
-      await resolveReport({
+      const { reporterNotified } = await resolveReport({
         reportId: actionModal.report.id,
         action: actionModal.action,
         customMessage: actionNote.trim(),
+        ownerReason: ownerReason.trim(),
         reporterId: actionModal.report.reporterId,
         targetTitle: actionModal.report.target,
         targetListingId: actionModal.report.targetId,
         reportType: actionModal.report.rawType,
       });
 
-      if (actionModal.action === "delete_listing") {
-        toast.success(`İlan kaldırıldı ve ${actionModal.report.reporter} kullanıcısına bildirim iletildi.`);
-      } else if (actionModal.action === "resolve_violation") {
-        toast.success(`İhlal çözüldü ve ${actionModal.report.reporter} kullanıcısına bildirim iletildi.`);
-      } else {
-        toast.info(`Şikayet kapatıldı ve ${actionModal.report.reporter} kullanıcısına bilgi verildi.`);
-      }
+      const done = {
+        delete_listing: "İlan kaldırıldı, şikayet çözüldü.",
+        resolve_violation: "Şikayet çözüldü.",
+        dismiss: "Şikayet kapatıldı.",
+      }[actionModal.action];
+      if (reporterNotified) toast.success(`${done} ${actionModal.report.reporter} bilgilendirildi.`);
+      else toast.warning(`${done} Bildiren kişiye bildirim gönderilemedi (bildirimleri kapalı olabilir).`);
 
       if (inspectListing && inspectListing.id === actionModal.report.targetId) setInspectListing(null);
       setActionModal(null);
@@ -248,7 +253,7 @@ export function ReportsPage() {
   ];
 
   return (
-    <AdminShell compact kicker="Moderasyon" title="Şikayetler">
+    <AdminShell needsData compact kicker="Moderasyon" title="Şikayetler">
       <div className="space-y-4">
         <FilterTabs items={tabs} value={tab} onChange={setTab} ariaLabel="Şikayet durumu" />
 
@@ -392,7 +397,7 @@ export function ReportsPage() {
                 Kapat
               </Button>
               {(() => {
-                const rep = moderationReports.find((r) => r.targetId === inspectListing.id && r.status === "acik");
+                const rep = moderationReports.find((r) => r.targetId === inspectListing.id && isOpen(r));
                 return rep ? (
                   <Button variant="destructive" size="md" onClick={() => openActionModal(rep, "delete_listing")}>
                     <Trash2 className="size-4" />
@@ -415,7 +420,7 @@ export function ReportsPage() {
         suspensions={suspensions}
         onChanged={() => {
           reloadSuspensions();
-          fetchDashboardData();
+          fetchDashboardData({ fresh: true });
         }}
       />
 
@@ -454,17 +459,28 @@ export function ReportsPage() {
             >
               {ACTION_COPY[actionModal.action].explain}
             </Callout>
+            {actionModal.action === "delete_listing" ? (
+              <div className="space-y-2">
+                <PresetGroups groups={REJECT_PRESET_GROUPS} value={ownerReason} onChange={setOwnerReason} />
+                <TextAreaField
+                  id="report-owner-reason"
+                  label="İlan sahibine gidecek kaldırma nedeni"
+                  required
+                  value={ownerReason}
+                  onChange={setOwnerReason}
+                  rows={3}
+                  maxLength={500}
+                  hint="Şikayet edildiği ve kimin bildirdiği ilan sahibine söylenmez."
+                />
+              </div>
+            ) : null}
             <TextAreaField
               id="report-action-note"
               label="Bildiren kişiye gidecek mesaj"
               value={actionNote}
               onChange={setActionNote}
               rows={5}
-              hint={
-                actionModal.action === "delete_listing"
-                  ? "Bu metin ilan sahibine de kaldırma nedeni olarak iletilir."
-                  : "Mesaj, şikayeti gönderen kişinin uygulamadaki bildirimlerine düşer."
-              }
+              hint="Mesaj, şikayeti gönderen kişinin uygulamadaki bildirimlerine düşer."
             />
           </div>
         ) : null}

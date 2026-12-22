@@ -183,7 +183,7 @@ export function OverviewPage() {
   const attentionTotal = attention.reduce((n, a) => n + a.count, 0);
 
   return (
-    <AdminShell kicker="Takasla yönetim paneli" title="Genel bakış" compact>
+    <AdminShell needsData kicker="Takasla yönetim paneli" title="Genel bakış" compact>
       <div className="space-y-5">
         {/* BEKLEYEN İŞLER */}
         <SectionCard

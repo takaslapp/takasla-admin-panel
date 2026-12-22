@@ -103,6 +103,8 @@ export function UserDetailSheet({ user, onClose, listings, suspensions, onChange
             items={[
               { label: "Şehir", value: user.city || "—" },
               { label: "Aktif ilan", value: `${user.listingsCount || 0}` },
+              { label: "Tamamlanan takas", value: `${user.swapCount ?? 0}` },
+              { label: "Puan", value: user.rating ? user.rating.toLocaleString("tr-TR", { maximumFractionDigits: 1 }) : "—" },
               { label: "Kayıt", value: user.joined || "—" },
             ]}
           />

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Callout, EmptyState, SearchField } from "@/components/ui/kit";
 import { Sheet } from "@/components/ui/sheet";
 import { handle, UserAvatar } from "@/components/user-detail-sheet";
+import { matchesSearch } from "@/lib/search";
 import { useAdminStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {
@@ -14,6 +15,7 @@ import {
   type NotificationTemplate,
   type TemplateCategory,
 } from "@/lib/notification-templates";
+import { fetchAuditLog, type AuditEntry } from "@/lib/audit";
 import {
   sendBroadcastAnnouncement,
   sendTargetedAnnouncement,
@@ -99,18 +101,13 @@ export function NotificationsPage() {
   }, [targetUser, users]);
 
   const filteredUsers = useMemo(() => {
-    if (!userSearchQuery.trim()) return users;
-    const q = userSearchQuery.toLowerCase().replace("@", "").trim();
-    return users.filter(
-      (u) =>
-        u.name.toLowerCase().includes(q) ||
-        (u.username && u.username.toLowerCase().includes(q)) ||
-        u.id.toLowerCase().includes(q),
-    );
+    return users.filter((u) => matchesSearch(userSearchQuery, u.name, u.username, u.id));
   }, [users, userSearchQuery]);
 
   const [isSending, setIsSending] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  /** Son 24 saatte herkese giden duyuru (hangi yönetici gönderdiyse) */
+  const [lastBroadcast, setLastBroadcast] = useState<AuditEntry | null>(null);
   const [history, setHistory] = useState<AnnouncementRecord[]>([]);
   const [historySearch, setHistorySearch] = useState("");
 
@@ -147,14 +144,7 @@ export function NotificationsPage() {
   const handleInsertEmoji = (emoji: string) => setTitle((prev) => `${prev} ${emoji}`.trim());
 
   const filteredHistory = useMemo(() => {
-    if (!historySearch.trim()) return history;
-    const q = historySearch.toLowerCase();
-    return history.filter(
-      (h) =>
-        h.title.toLowerCase().includes(q) ||
-        h.body.toLowerCase().includes(q) ||
-        (h.targetUser && h.targetUser.toLowerCase().includes(q)),
-    );
+    return history.filter((h) => matchesSearch(historySearch, h.title, h.body, h.targetUser));
   }, [history, historySearch]);
 
   const handleSendTrigger = () => {
@@ -170,7 +160,20 @@ export function NotificationsPage() {
       toast.error("Lütfen bildirim gönderilecek hedef kullanıcıyı seçin.");
       return;
     }
+    setLastBroadcast(null);
     setShowConfirmModal(true);
+    if (targetType === "all") {
+      // Başka bir yönetici az önce duyuru gönderdiyse ikincisi gitmeden görülsün
+      fetchAuditLog(200).then(
+        (entries) =>
+          setLastBroadcast(
+            entries.find(
+              (e) => e.action === "announcement_broadcast" && Date.now() - Date.parse(e.created_at) < 24 * 60 * 60 * 1000,
+            ) ?? null,
+          ),
+        () => undefined,
+      );
+    }
   };
 
   const handleConfirmSend = async () => {
@@ -191,6 +194,7 @@ export function NotificationsPage() {
         });
         if (res.success) {
           toast.success(`Bildirim başarıyla gönderildi! (${res.devicesReached} cihaza ulaşıldı)`, { id: toastId });
+          if (res.inAppFailed) toast.warning("Uygulama içi bildirim kutusuna herkes için kaydedilemedi.");
           setTitle("");
           setBody("");
           setHistory(getAnnouncementHistory());
@@ -542,7 +546,7 @@ export function NotificationsPage() {
               ) : null}
             </div>
           </div>
-          <p className="text-xs text-muted">Geçmiş yalnızca bu tarayıcıda saklanır.</p>
+          <p className="text-xs text-muted">Bu tarayıcıdan gönderdiklerin. Tüm yöneticilerin gönderimleri İşlem Kaydı sayfasında.</p>
 
           {history.length > 0 ? (
             <SearchField value={historySearch} onChange={setHistorySearch} placeholder="Geçmişte ara" />
@@ -687,6 +691,15 @@ export function NotificationsPage() {
         }
       >
         <div className="space-y-4">
+          {lastBroadcast ? (
+            <Callout tone="bad">
+              <p className="font-semibold">Son 24 saatte herkese zaten bir duyuru gitti</p>
+              <p className="mt-0.5">
+                “{String(lastBroadcast.details?.title ?? "")}” · {lastBroadcast.admin_name ?? "Yönetici"},{" "}
+                {formatSentAt(lastBroadcast.created_at)}
+              </p>
+            </Callout>
+          ) : null}
           <Callout tone={targetType === "all" ? "warn" : "info"}>
             {targetType === "all"
               ? `Bu bildirim tüm kullanıcılara ve kayıtlı ${stats.totalTokens} cihaza anında gider. Gönderildikten sonra geri alınamaz.`

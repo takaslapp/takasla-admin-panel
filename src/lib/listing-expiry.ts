@@ -1,6 +1,6 @@
 import type { Listing } from "./data";
 
-/** İlanlar yayına girdikten 30 gün sonra vitrinden düşer (süreyi veritabanı belirler: expires_at). */
+/** İlanlar yayına girdikten 90 gün sonra vitrinden düşer (süreyi veritabanı belirler: expires_at). */
 const DAY = 24 * 60 * 60 * 1000;
 /** Bu kadar gün ve daha az kalanlar "Yakında dolacak" sayılır */
 export const EXPIRING_SOON_DAYS = 7;

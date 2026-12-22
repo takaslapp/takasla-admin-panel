@@ -75,6 +75,7 @@ export function AdminShell({
   kicker,
   title,
   actions,
+  needsData = false,
   children,
 }: {
   kicker: string;
@@ -82,6 +83,8 @@ export function AdminShell({
   actions?: React.ReactNode;
   /** Eski sürümden kalan; artık tüm başlıklar aynı boyutta */
   compact?: boolean;
+  /** Ortak panel verisini gösteren sayfalar: veri gelmeden "kayıt yok" ya da 0 görünmesin */
+  needsData?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -94,6 +97,9 @@ export function AdminShell({
   const suggestions = useAdminStore((s) => s.suggestions);
   const listings = useAdminStore((s) => s.listings);
   const users = useAdminStore((s) => s.users);
+
+  const loadedAt = useAdminStore((s) => s.loadedAt);
+  const loadError = useAdminStore((s) => s.loadError);
 
   // Açık şikayetler ve açık öneriler
   const openReports = useMemo(() => reports.filter((r) => r.status === "acik"), [reports]);
@@ -148,7 +154,7 @@ export function AdminShell({
 
   const handleLogout = async () => {
     try {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
     } catch (err) {
       console.error("Çıkış hatası:", err);
     }
@@ -261,7 +267,8 @@ export function AdminShell({
 
         {/* İÇERİK */}
         <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-10">
-          {children}
+          {loadError && loadedAt ? <StaleDataNotice loadedAt={loadedAt} /> : null}
+          {needsData && !loadedAt ? loadError ? <LoadFailed detail={loadError} /> : <PageSkeleton /> : children}
         </main>
       </div>
 
@@ -493,6 +500,61 @@ export function AdminShell({
       >
         <p className="text-sm text-muted">Tekrar girmek için yönetici bilgilerinle oturum açman gerekir.</p>
       </Sheet>
+    </div>
+  );
+}
+
+function RetryButton() {
+  const fetchDashboardData = useAdminStore((s) => s.fetchDashboardData);
+  const isLoading = useAdminStore((s) => s.isLoading);
+  return (
+    <Button variant="secondary" size="sm" disabled={isLoading} onClick={() => void fetchDashboardData()}>
+      <RotateCw className={cn("size-3.5", isLoading && "animate-spin")} />
+      Tekrar dene
+    </Button>
+  );
+}
+
+function StaleDataNotice({ loadedAt }: { loadedAt: number }) {
+  const time = new Date(loadedAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+  return (
+    <div
+      role="alert"
+      className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warn/25 bg-warn-soft px-3 py-2.5 text-sm text-warn"
+    >
+      <p>Veriler yenilenemedi. {time} itibarıyla olan bilgileri görüyorsun.</p>
+      <RetryButton />
+    </div>
+  );
+}
+
+function LoadFailed({ detail }: { detail: string }) {
+  return (
+    <section role="alert" className="flex flex-col items-center rounded-2xl border border-line bg-card px-4 py-12 text-center">
+      <p className="text-sm font-semibold text-ink">Veriler yüklenemedi</p>
+      <p className="mt-1 max-w-sm text-xs text-muted">Bağlantını kontrol edip tekrar dene.</p>
+      <p className="mb-4 mt-2 max-w-sm break-words font-mono text-[11px] text-muted">{detail}</p>
+      <RetryButton />
+    </section>
+  );
+}
+
+function PageSkeleton() {
+  return (
+    <div role="status" className="space-y-4">
+      <span className="sr-only">Yükleniyor</span>
+      <div className="h-11 animate-pulse rounded-xl bg-ink/5" />
+      <div className="overflow-hidden rounded-2xl border border-line bg-card">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="flex items-center gap-3 border-b border-line px-4 py-3 last:border-0">
+            <div className="size-11 shrink-0 animate-pulse rounded-lg bg-ink/5" />
+            <div className="flex-1 space-y-2">
+              <div className="h-3 w-2/5 animate-pulse rounded bg-ink/5" />
+              <div className="h-3 w-1/4 animate-pulse rounded bg-ink/5" />
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AUDIT_ACTION_LABELS, fetchAuditLog, type AuditEntry } from "@/lib/audit";
 import { AdminShell, Panel } from "./admin-shell";
+import { Button } from "./ui/button";
 
 const PAGE = 100;
 
@@ -68,15 +69,27 @@ function detailLines(e: AuditEntry): string[] {
 export function AuditLogPage() {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [filter, setFilter] = useState("all");
 
   const load = async (offset: number) => {
     setLoading(true);
-    const rows = await fetchAuditLog(PAGE, offset);
-    setEntries((prev) => (offset === 0 ? rows : [...prev, ...rows]));
-    setHasMore(rows.length === PAGE);
-    setLoading(false);
+    try {
+      const rows = await fetchAuditLog(PAGE, offset);
+      // Araya yeni kayıt girerse aynı satır iki kez gelebilir
+      setEntries((prev) => {
+        if (offset === 0) return rows;
+        const seen = new Set(prev.map((e) => e.id));
+        return [...prev, ...rows.filter((e) => !seen.has(e.id))];
+      });
+      setHasMore(rows.length === PAGE);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -111,8 +124,17 @@ export function AuditLogPage() {
 
         {loading && entries.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted">Yükleniyor…</p>
+        ) : failed && entries.length === 0 ? (
+          <div role="alert" className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted">
+            İşlem kaydı yüklenemedi.
+            <Button variant="secondary" size="sm" onClick={() => void load(0)}>
+              Tekrar dene
+            </Button>
+          </div>
         ) : visible.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted">Henüz kayıt yok.</p>
+          <p className="py-10 text-center text-sm text-muted">
+            {hasMore ? `Son ${entries.length} işlemde bu türden kayıt yok. Daha eskilere bakabilirsin.` : "Henüz kayıt yok."}
+          </p>
         ) : (
           <ul className="divide-y divide-line/60">
             {visible.map((e) => {

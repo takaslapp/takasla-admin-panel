@@ -1,10 +1,12 @@
-import { AlertTriangle, ArrowLeftRight, BellRing, Check, Inbox, Package, Pencil, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, BellRing, Check, ChevronLeft, ChevronRight, Inbox, Package, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { CompletedSwapPair, Listing } from "@/lib/data";
 import { fetchAuditLog } from "@/lib/audit";
 import { sendTargetedAnnouncement } from "@/lib/fcm";
 import { expiryText, isExpired, isExpiringSoon, isOnAir, REMINDER_TITLE, reminderBody } from "@/lib/listing-expiry";
+import { elapsed } from "@/lib/owner-insight";
+import { matchesSearch } from "@/lib/search";
 import { useAdminStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { AdminShell } from "./admin-shell";
@@ -16,6 +18,10 @@ import { Button } from "./ui/button";
 import { Sheet } from "./ui/sheet";
 
 type Tab = "all" | "pending" | "approved" | "expiring" | "expired" | "completed" | "ongoing" | "revision_requested" | "rejected";
+
+/** Onay bekleyen ilanın ne kadardır beklediği (düzenlenip dönenlerde ilk eklenme zamanı yanıltır) */
+const waitingText = (l: Listing) =>
+  l.status === "pending" && !l.adminNote && l.createdAt ? `${elapsed(l.createdAt)} önce eklendi` : null;
 
 type DisplayItem = { kind: "single"; listing: Listing } | { kind: "pair"; pair: CompletedSwapPair };
 
@@ -100,17 +106,10 @@ export function ListingsPage() {
   const totalDisplayCount = uncompletedListings.length + finishedPairs.length;
 
   const displayItems = useMemo<DisplayItem[]>(() => {
-    const lowerQ = q.trim().toLowerCase();
-    const matchSingle = (l: Listing) =>
-      !lowerQ ||
-      `${l.title} ${l.ownerName} ${l.ownerUsername} ${l.category} ${l.city} ${l.wants} ${l.description}`
-        .toLowerCase()
-        .includes(lowerQ);
-    const matchPair = (p: CompletedSwapPair) =>
-      !lowerQ ||
-      `${p.itemA.title} ${p.itemA.ownerName} ${p.itemA.ownerUsername} ${p.itemA.city} ${p.itemA.category} ${p.itemB.title} ${p.itemB.ownerName} ${p.itemB.ownerUsername} ${p.itemB.city} ${p.itemB.category}`
-        .toLowerCase()
-        .includes(lowerQ);
+    const fields = (l: Listing | null) =>
+      l ? [l.title, l.ownerName, l.ownerUsername, l.category, l.city, l.wants, l.description, String(l.listingNo ?? "")] : [];
+    const matchSingle = (l: Listing) => matchesSearch(q, ...fields(l));
+    const matchPair = (p: CompletedSwapPair) => matchesSearch(q, ...fields(p.itemA), ...fields(p.itemB));
     const singles = (pred: (l: Listing) => boolean) =>
       listings.filter((l) => pred(l) && matchSingle(l)).map((listing) => ({ kind: "single" as const, listing }));
 
@@ -120,7 +119,8 @@ export function ListingsPage() {
 
     switch (activeTab) {
       case "pending":
-        return singles((l) => l.status === "pending");
+        // En uzun bekleyen üstte
+        return singles((l) => l.status === "pending").reverse();
       case "approved":
         return singles((l) => isOnAir(l));
       case "expiring":
@@ -178,12 +178,21 @@ export function ListingsPage() {
     return listings.filter((l) => idSet.has(l.id));
   }, [listings, selectedIds]);
 
-  /* ---------------- İşlemler (mantık önceki sürümle aynı) ---------------- */
+  // Onay sırası: çekmece açıkken bir ilana karar verilince sıradaki açılır
+  const pendingQueue = activeTab === "pending" ? singleItems : [];
+  const queueIndex = previewListing ? pendingQueue.findIndex((l) => l.id === previewListing.id) : -1;
+  const openNextAfter = (id: string) => {
+    if (previewListing?.id !== id || queueIndex < 0) return;
+    setPreviewListing(pendingQueue[queueIndex + 1] ?? pendingQueue[queueIndex - 1] ?? null);
+  };
+
+  /* ---------------- İşlemler ---------------- */
 
   const handleApprove = async (id: string, title: string) => {
     setBusyId(id);
     try {
       await approveListing(id);
+      openNextAfter(id);
       toast.success(`"${title}" başlıklı ilan başarıyla onaylandı ve vitrinde yayına alındı.`);
     } catch (err: any) {
       toast.error(`Onaylama hatası: ${err?.message || "İşlem tamamlanamadı"}`);
@@ -206,6 +215,7 @@ export function ListingsPage() {
     setIsSubmitting(true);
     try {
       await requestRevision(revisionListing.id, revisionNote.trim());
+      openNextAfter(revisionListing.id);
       toast.success(`"${revisionListing.title}" için revizyon talebi kullanıcıya bildirim olarak gönderildi.`);
       setRevisionListing(null);
       setRevisionNote("");
@@ -230,6 +240,7 @@ export function ListingsPage() {
     setIsSubmitting(true);
     try {
       await rejectListing(rejectListingItem.id, rejectReason.trim());
+      openNextAfter(rejectListingItem.id);
       toast.success(`"${rejectListingItem.title}" başlıklı ilan reddedildi ve kullanıcıya bildirildi.`);
       setRejectListingItem(null);
       setRejectReason("");
@@ -293,7 +304,7 @@ export function ListingsPage() {
         .filter((e) => e.action === "announcement_targeted" && e.details?.title === REMINDER_TITLE)
         .map((e) => ({ key: `${e.target_id}|${String(e.details.body)}`, at: Date.parse(e.created_at) }));
       setSentReminders((prev) => [...prev, ...fromLog]);
-    });
+    }, () => toast.error("Daha önce gönderilen hatırlatmalar okunamadı; ikinci kez göndermemeye dikkat et."));
     return () => {
       alive = false;
     };
@@ -367,7 +378,7 @@ export function ListingsPage() {
   const openPreview = (l: Listing) => setPreviewListing(l);
 
   return (
-    <AdminShell compact kicker="Moderasyon" title="İlanlar">
+    <AdminShell needsData compact kicker="Moderasyon" title="İlanlar">
       <div className="space-y-4">
         <FilterTabs items={tabs} value={activeTab} onChange={setActiveTab} ariaLabel="İlan durumu" />
 
@@ -446,7 +457,7 @@ export function ListingsPage() {
                           </span>
                           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <ListingBadge listing={l} />
-                            <span className="text-xs text-muted">{expiryText(l) ?? l.created}</span>
+                            <span className="text-xs text-muted">{waitingText(l) ?? expiryText(l) ?? l.created}</span>
                           </span>
                         </span>
                       </button>
@@ -548,7 +559,9 @@ export function ListingsPage() {
                       <td className="hidden whitespace-nowrap px-2 py-3 text-xs text-muted xl:table-cell">{l.created}</td>
                       <td className="px-2 py-3">
                         <ListingBadge listing={l} />
-                        {expiryText(l) ? <p className="mt-1 text-xs text-muted">{expiryText(l)}</p> : null}
+                        {(waitingText(l) ?? expiryText(l)) ? (
+                          <p className="mt-1 text-xs text-muted">{waitingText(l) ?? expiryText(l)}</p>
+                        ) : null}
                       </td>
                       <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                         {l.status === "pending" ? (
@@ -636,7 +649,32 @@ export function ListingsPage() {
                 Başlık ve açıklamayı düzelt
               </Button>
             ) : null}
-            <ListingDetailBody listing={liveListing} />
+            {queueIndex >= 0 && pendingQueue.length > 1 ? (
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={queueIndex === 0}
+                  onClick={() => setPreviewListing(pendingQueue[queueIndex - 1])}
+                >
+                  <ChevronLeft className="size-3.5" />
+                  Önceki
+                </Button>
+                <span className="text-xs tabular-nums text-muted">
+                  {queueIndex + 1} / {pendingQueue.length} onay bekliyor
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={queueIndex === pendingQueue.length - 1}
+                  onClick={() => setPreviewListing(pendingQueue[queueIndex + 1])}
+                >
+                  Sonraki
+                  <ChevronRight className="size-3.5" />
+                </Button>
+              </div>
+            ) : null}
+            <ListingDetailBody listing={liveListing} onOpenListing={setPreviewListing} />
             {!isCompleted(liveListing) ? (
               <div className="mt-6 border-t border-line pt-4 sm:hidden">
                 <Button
@@ -974,14 +1012,20 @@ function SwapPairCard({ pair, onOpen }: { pair: CompletedSwapPair; onOpen: (l: L
         <Badge tone={accepted ? "warn" : "info"} dot>
           {accepted ? "Takas devam ediyor" : "Takas tamamlandı"}
         </Badge>
-        <span className="text-xs text-muted">{pair.date}</span>
+        <span className="text-xs text-muted">
+          {pair.acceptedAt ? `${elapsed(pair.acceptedAt)} önce kabul edildi` : pair.date}
+        </span>
       </div>
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
         <Side l={pair.itemA} />
         <span className="grid size-7 shrink-0 place-items-center self-center rounded-full bg-shell text-forest">
           <ArrowLeftRight className="size-3.5 rotate-90 sm:rotate-0" />
         </span>
-        <Side l={pair.itemB} />
+        {pair.itemB ? (
+          <Side l={pair.itemB} />
+        ) : (
+          <p className="flex-1 p-1.5 text-xs text-muted">Karşı ilanın kaydı bulunamadı</p>
+        )}
       </div>
     </li>
   );

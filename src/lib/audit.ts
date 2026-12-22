@@ -39,7 +39,7 @@ export async function fetchAuditLog(limit = 100, offset = 0): Promise<AuditEntry
   const { data, error } = await supabase.rpc("admin_list_audit_log", { p_limit: limit, p_offset: offset });
   if (error) {
     console.error("admin_list_audit_log:", error);
-    return [];
+    throw new Error("İşlem kaydı yüklenemedi.");
   }
   return (data ?? []) as AuditEntry[];
 }

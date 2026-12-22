@@ -26,9 +26,11 @@ import {
 } from "recharts";
 import type { SuggestionStatus } from "@/lib/data";
 import { isOnAir } from "@/lib/listing-expiry";
+import { matchesSearch } from "@/lib/search";
 import { useAdminStore } from "@/lib/store";
 import { AdminShell, Panel, StatusChip } from "./admin-shell";
 import { TopicCityPanel } from "./topic-city-panel";
+import { OfferPanel } from "./offer-panel";
 import { Button } from "./ui/button";
 
 function Toolbar({
@@ -75,7 +77,9 @@ function formatReportDate(dateStr?: string) {
         return `${Number(d)} ${monthNames[monthIndex]} ${y} • ${parts[1]}`;
       }
     }
-  } catch {}
+  } catch {
+    /* biçim tanınmadı */
+  }
   return dateStr.replace(" ", " • ");
 }
 
@@ -120,9 +124,7 @@ export function SuggestionsPage() {
         matchType = s.rawType === filterType;
       }
 
-      const matchSearch = `${s.title} ${s.author} ${s.description || ""}`
-        .toLowerCase()
-        .includes(q.toLowerCase());
+      const matchSearch = matchesSearch(q, s.title, s.author, s.description);
 
       return matchTab && matchType && matchSearch;
     });
@@ -144,7 +146,7 @@ export function SuggestionsPage() {
   };
 
   return (
-    <AdminShell compact kicker="Topluluk & Geri Bildirim" title="Öneri ve Talepler">
+    <AdminShell needsData compact kicker="Topluluk & Geri Bildirim" title="Öneri ve Talepler">
       <div className="grid gap-5">
         {/* Filtreleme ve Sekmeler */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -432,7 +434,7 @@ export function AnalyticsPage() {
   const visibleListings = listings.filter((l) => l.status !== "deleted").length;
 
   return (
-    <AdminShell compact kicker="Platform Performansı" title="Analitik ve İstatistikler">
+    <AdminShell needsData compact kicker="Platform Performansı" title="Analitik ve İstatistikler">
       <div className="grid gap-5">
         {/* Üst Metrik Kartları */}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -519,6 +521,8 @@ export function AnalyticsPage() {
             )}
           </Panel>
         </div>
+
+        <OfferPanel />
 
         <TopicCityPanel />
       </div>

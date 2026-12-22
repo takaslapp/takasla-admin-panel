@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { logAdminAction } from "@/lib/audit";
 import { resolveAvatar } from "@/lib/data";
 import { sendListingNotificationPush } from "@/lib/fcm";
+import { matchesSearch } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import {
   ADJUST_REASONS,
@@ -107,12 +108,7 @@ export function WalletPage() {
     let list = rows;
     if (filter === "with_balance") list = list.filter((r) => r.balance > 0);
     else if (filter === "buyers") list = list.filter((r) => r.purchase_count > 0);
-    const query = q.trim().toLowerCase().replace(/^@/, "");
-    if (query) {
-      list = list.filter((r) =>
-        `${r.full_name ?? ""} ${r.username ?? ""} ${r.user_id}`.toLowerCase().includes(query),
-      );
-    }
+    if (q.trim()) list = list.filter((r) => matchesSearch(q, r.full_name, r.username, r.user_id));
     const t = (s: string | null) => (s ? new Date(s).getTime() : 0);
     return [...list].sort((a, b) => {
       if (sort === "purchased")
@@ -123,13 +119,7 @@ export function WalletPage() {
   }, [rows, filter, q, sort]);
 
   const visiblePurchases = useMemo(() => {
-    const query = q.trim().toLowerCase().replace(/^@/, "");
-    if (!query) return purchases;
-    return purchases.filter((p) =>
-      `${p.full_name ?? ""} ${p.username ?? ""} ${p.title ?? ""} ${p.user_id}`
-        .toLowerCase()
-        .includes(query),
-    );
+    return purchases.filter((p) => matchesSearch(q, p.full_name, p.username, p.title, p.user_id));
   }, [purchases, q]);
 
   const selected = useMemo(

@@ -2,6 +2,7 @@ import { ChevronRight, RefreshCw, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { User } from "@/lib/data";
+import { matchesSearch } from "@/lib/search";
 import { useAdminStore } from "@/lib/store";
 import { activeSuspensionMap, fetchSuspensions, type Suspension } from "@/lib/suspensions";
 import { AdminShell } from "./admin-shell";
@@ -45,7 +46,7 @@ export function UsersPage() {
   // Askı kayıtları (aktif + geçmiş)
   const [suspensions, setSuspensions] = useState<Suspension[]>([]);
   const reloadSuspensions = () => {
-    fetchSuspensions().then(setSuspensions);
+    fetchSuspensions().then(setSuspensions, () => toast.error("Askı kayıtları yüklenemedi."));
   };
   useEffect(reloadSuspensions, []);
   const suspendedMap = useMemo(() => activeSuspensionMap(suspensions), [suspensions]);
@@ -68,16 +69,7 @@ export function UsersPage() {
     else if (activeFilter === "admin") result = result.filter((u) => u.role === "Yönetici");
     else if (activeFilter === "suspended") result = result.filter((u) => suspendedMap.has(u.id));
 
-    if (q.trim()) {
-      const query = q.toLowerCase().replace("@", "").trim();
-      result = result.filter(
-        (u) =>
-          u.name.toLowerCase().includes(query) ||
-          u.username.toLowerCase().replace("@", "").includes(query) ||
-          u.city.toLowerCase().includes(query) ||
-          u.id.toLowerCase().includes(query),
-      );
-    }
+    if (q.trim()) result = result.filter((u) => matchesSearch(q, u.name, u.username, u.city, u.id));
 
     return [...result].sort((a, b) => {
       if (sortBy === "newest") {
@@ -119,6 +111,7 @@ export function UsersPage() {
 
   return (
     <AdminShell
+      needsData
       compact
       kicker="Topluluk"
       title="Kullanıcılar"
@@ -126,10 +119,11 @@ export function UsersPage() {
         <Button
           variant="pill"
           size="sm"
-          onClick={() => {
-            fetchDashboardData();
+          onClick={async () => {
             reloadSuspensions();
-            toast.info("Kullanıcı listesi güncellendi.");
+            await fetchDashboardData();
+            if (useAdminStore.getState().loadError) toast.error("Kullanıcı listesi yenilenemedi.");
+            else toast.success("Kullanıcı listesi güncellendi.");
           }}
           disabled={isLoading}
         >
@@ -273,7 +267,7 @@ export function UsersPage() {
         suspensions={suspensions}
         onChanged={() => {
           reloadSuspensions();
-          fetchDashboardData();
+          fetchDashboardData({ fresh: true });
         }}
       />
     </AdminShell>

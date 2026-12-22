@@ -32,8 +32,9 @@ function message(code?: string, fallback = "İşlem tamamlanamadı.") {
 export async function fetchSuspensions(): Promise<Suspension[]> {
   const { data, error } = await supabase.rpc("admin_list_suspensions");
   if (error) {
+    // Boş liste dönmek askıdaki üyeleri "Aktif" gösterirdi
     console.error("admin_list_suspensions hatası:", error);
-    return [];
+    throw new Error(message(undefined, "Askı kayıtları yüklenemedi."));
   }
   return (data ?? []) as Suspension[];
 }

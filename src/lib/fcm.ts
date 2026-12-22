@@ -12,6 +12,13 @@ export interface AnnouncementRecord {
   status: "success" | "partial" | "failed";
 }
 
+/** send-push bildirimi göndermediğinde dönen nedenler */
+const BLOCK_REASONS: Record<string, string> = {
+  notifications_disabled_by_user: "Kullanıcı bildirimlerini kapatmış.",
+  category_disabled_by_user: "Kullanıcı bu tür bildirimleri kapatmış.",
+  user_blocked: "Kullanıcı engellenmiş.",
+};
+
 /**
  * Helper: Aktif oturum JWT token'ı ile headers oluşturur
  */
@@ -22,7 +29,9 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
     if (token) {
       return { Authorization: `Bearer ${token}` };
     }
-  } catch (_) {}
+  } catch {
+    /* oturum okunamadı: istek yetkisiz gider ve sunucu reddeder */
+  }
   return {};
 }
 
@@ -42,6 +51,8 @@ export async function sendBroadcastAnnouncement({
   success: boolean;
   devicesReached: number;
   topicSuccess: boolean;
+  /** Push gitti ama uygulama içi kutuya herkese yazılamadı */
+  inAppFailed?: boolean;
   error?: string;
 }> {
   try {
@@ -97,6 +108,7 @@ export async function sendBroadcastAnnouncement({
 
     const devicesReached = data.sentCount ?? data.uniqueTokenCount ?? 0;
 
+    let inAppFailed = false;
     // In-App Bildirimler tablosuna ekle
     if (inAppNotification) {
       try {
@@ -126,6 +138,7 @@ export async function sendBroadcastAnnouncement({
         }
       } catch (err) {
         console.warn("In-app notifications insert uyarısı:", err);
+        inAppFailed = true;
       }
     }
 
@@ -150,6 +163,7 @@ export async function sendBroadcastAnnouncement({
       success: true,
       devicesReached,
       topicSuccess: false,
+      inAppFailed,
     };
   } catch (error: any) {
     console.error("sendBroadcastAnnouncement hatası:", error);
@@ -201,7 +215,8 @@ export async function sendTargetedAnnouncement({
       const { data, error } = await supabase
         .from("profiles")
         .select("id, full_name, username")
-        .ilike("username", query)
+        // "_" ve "%" ilike'ta joker sayılır; kaçırılmazsa bildirim benzer adlı başka birine gidebilir
+        .ilike("username", query.replace(/[\\%_]/g, "\\$&"))
         .maybeSingle();
       if (!error && data) userRow = data;
     }
@@ -232,6 +247,7 @@ export async function sendTargetedAnnouncement({
 
     if (error || !data?.success) {
       const errMsg =
+        (data?.reason && BLOCK_REASONS[data.reason]) ||
         error?.message ||
         data?.error ||
         data?.reason ||
@@ -305,20 +321,28 @@ export async function fetchFcmStats(): Promise<{
   androidDevices: number;
 }> {
   try {
-    const { data: tokens } = await supabase
-      .from("user_fcm_tokens")
-      .select("platform, token");
+    // Tek istek en fazla 1000 satır döndürür
+    const tokens: { platform: string | null; token: string | null }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase
+        .from("user_fcm_tokens")
+        .select("platform, token")
+        .order("token")
+        .range(from, from + 999);
+      if (error) throw error;
+      tokens.push(...(data ?? []));
+      if (!data || data.length < 1000) break;
+    }
 
     let ios = 0;
     let android = 0;
     const uniqueTokens = new Set<string>();
 
-    if (tokens && Array.isArray(tokens)) {
-      for (const t of tokens) {
-        if (t.token) uniqueTokens.add(t.token);
-        if (t.platform === "ios") ios++;
-        else if (t.platform === "android") android++;
-      }
+    for (const t of tokens) {
+      if (!t.token || uniqueTokens.has(t.token)) continue;
+      uniqueTokens.add(t.token);
+      if (t.platform === "ios") ios++;
+      else if (t.platform === "android") android++;
     }
 
     const { count: userCount } = await supabase
