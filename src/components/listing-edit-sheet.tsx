@@ -51,11 +51,13 @@ function EditForm({ listing, onClose }: { listing: Listing; onClose: () => void 
     if (!canSave) return;
     setSaving(publish ? "publish" : "save");
     let textSaved = false;
+    let notifyProblem: string | null = null;
     try {
-      if (changed) await editListing(listing.id, edits);
+      if (changed) notifyProblem = await editListing(listing.id, edits);
       textSaved = changed;
-      if (publish) await approveListing(listing.id, { editedByAdmin: changed });
+      if (publish) notifyProblem = await approveListing(listing.id, { editedByAdmin: changed });
       toast.success(publish ? `"${form.title.trim()}" yayına alındı.` : "Değişiklikler kaydedildi.");
+      if (notifyProblem) toast.warning(`İlan sahibine bildirim gitmedi. ${notifyProblem}`, { duration: 10000 });
       onClose();
     } catch (err) {
       const message = err instanceof Error ? err.message : "İşlem tamamlanamadı.";

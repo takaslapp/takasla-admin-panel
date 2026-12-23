@@ -445,6 +445,7 @@ export function clearAllAnnouncementHistory(): void {
 /**
  * İlan Durumu Değiştiğinde (Onay, Revize, Red) Kullanıcıya Güvenli Push Bildirimi Gönderir
  * (Supabase Edge Function 'send-push' üzerinden çalışır, tarayıcıda private key barındırmaz)
+ * Bildirim gittiyse null, gitmediyse yöneticiye gösterilecek nedeni döndürür.
  */
 export async function sendListingNotificationPush({
   userId,
@@ -460,7 +461,7 @@ export async function sendListingNotificationPush({
   type: "listing_approved" | "listing_revision" | "listing_revision_requested" | "listing_rejected" | "system" | string;
   listingId?: string;
   relatedId?: string;
-}): Promise<boolean> {
+}): Promise<string | null> {
   try {
     const targetListingId = listingId || relatedId;
 
@@ -494,12 +495,14 @@ export async function sendListingNotificationPush({
 
     if (error) {
       console.warn("sendListingNotificationPush invoke hatası:", error);
-      return false;
+      return "Bildirim sunucusu hata verdi.";
     }
-
-    return data?.success === true;
+    if (!data?.success) return BLOCK_REASONS[data?.reason] ?? "Bildirim sunucusu gönderimi kabul etmedi.";
+    // Sunucu isteği kabul etse de kullanıcının ulaşılabilir cihazı olmayabilir
+    if ((data.sent_count ?? data.total_tokens ?? 1) === 0) return "Kullanıcının bildirim alabilen bir cihazı bulunamadı.";
+    return null;
   } catch (error) {
     console.error("sendListingNotificationPush genel hatası:", error);
-    return false;
+    return "Bildirim sunucusuna ulaşılamadı.";
   }
 }

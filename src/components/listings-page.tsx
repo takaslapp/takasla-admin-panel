@@ -191,9 +191,10 @@ export function ListingsPage() {
   const handleApprove = async (id: string, title: string) => {
     setBusyId(id);
     try {
-      await approveListing(id);
+      const notifyProblem = await approveListing(id);
       openNextAfter(id);
       toast.success(`"${title}" başlıklı ilan başarıyla onaylandı ve vitrinde yayına alındı.`);
+      if (notifyProblem) toast.warning(`İlan sahibine bildirim gitmedi. ${notifyProblem}`, { duration: 10000 });
     } catch (err: any) {
       toast.error(`Onaylama hatası: ${err?.message || "İşlem tamamlanamadı"}`);
     } finally {
@@ -214,9 +215,10 @@ export function ListingsPage() {
     }
     setIsSubmitting(true);
     try {
-      await requestRevision(revisionListing.id, revisionNote.trim());
+      const notifyProblem = await requestRevision(revisionListing.id, revisionNote.trim());
       openNextAfter(revisionListing.id);
-      toast.success(`"${revisionListing.title}" için revizyon talebi kullanıcıya bildirim olarak gönderildi.`);
+      toast.success(`"${revisionListing.title}" için düzenleme istendi.${notifyProblem ? "" : " Sahibine bildirildi."}`);
+      if (notifyProblem) toast.warning(`İlan sahibine bildirim gitmedi. ${notifyProblem}`, { duration: 10000 });
       setRevisionListing(null);
       setRevisionNote("");
     } catch (err: any) {
@@ -239,9 +241,10 @@ export function ListingsPage() {
     }
     setIsSubmitting(true);
     try {
-      await rejectListing(rejectListingItem.id, rejectReason.trim());
+      const notifyProblem = await rejectListing(rejectListingItem.id, rejectReason.trim());
       openNextAfter(rejectListingItem.id);
-      toast.success(`"${rejectListingItem.title}" başlıklı ilan reddedildi ve kullanıcıya bildirildi.`);
+      toast.success(`"${rejectListingItem.title}" başlıklı ilan reddedildi.${notifyProblem ? "" : " Sahibine bildirildi."}`);
+      if (notifyProblem) toast.warning(`İlan sahibine bildirim gitmedi. ${notifyProblem}`, { duration: 10000 });
       setRejectListingItem(null);
       setRejectReason("");
     } catch (err: any) {

@@ -88,10 +88,11 @@ interface AdminStore {
 
   /** fresh: süren bir yükleme varsa onu bekleyip yeniden okur (bir işlemden sonra güncel veri gerekirse) */
   fetchDashboardData: (options?: { fresh?: boolean }) => Promise<void>;
-  approveListing: (id: string, options?: { editedByAdmin?: boolean }) => Promise<void>;
-  editListing: (id: string, edits: ListingEdits) => Promise<void>;
-  requestRevision: (id: string, note: string) => Promise<void>;
-  rejectListing: (id: string, reason: string) => Promise<void>;
+  // İşlem başarısızsa hata fırlatır. Dönen metin: işlem tamam ama sahibine bildirim gitmedi (neden); gittiyse null
+  approveListing: (id: string, options?: { editedByAdmin?: boolean }) => Promise<string | null>;
+  editListing: (id: string, edits: ListingEdits) => Promise<string | null>;
+  requestRevision: (id: string, note: string) => Promise<string | null>;
+  rejectListing: (id: string, reason: string) => Promise<string | null>;
   deleteListing: (id: string, reason?: string) => Promise<void>;
   deleteMultipleListings: (ids: string[], reason?: string) => Promise<void>;
   resolveReport: (options: {
@@ -145,6 +146,8 @@ async function removeListingViaRpc(id: string, reason?: string): Promise<void> {
   }
 }
 
+const NO_OWNER = "İlanın sahibi bulunamadı.";
+
 const EMPTY_DATA = {
   users: USERS,
   listings: LISTINGS,
@@ -191,7 +194,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
       throw new Error("Takaslanmış ilanlar düzenlenemez.");
     }
     const changes = EDIT_FIELDS.filter((f) => edits[f.key] !== undefined);
-    if (changes.length === 0) return;
+    if (changes.length === 0) return null;
     const isLive = listing.status === "approved" || listing.status === "yayinda";
 
     const { data, error } = await supabase
@@ -228,16 +231,16 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
     if (isLive) {
       const title = edits.title ?? listing.title;
       notifyIndexNow([{ listingNo: listing.listingNo, title }]);
-      if (listing.ownerId) {
-        await sendListingNotificationPush({
-          userId: listing.ownerId,
-          title: `İlanınız Düzenlendi: ${title}`,
-          body: `"${title}" başlıklı ilanınızda küçük düzeltmeler yaptık. Değişiklikleri ilan sayfanızdan görebilirsiniz.`,
-          type: "listing_approved",
-          listingId: id,
-        });
-      }
+      if (!listing.ownerId) return NO_OWNER;
+      return sendListingNotificationPush({
+        userId: listing.ownerId,
+        title: `İlanınız Düzenlendi: ${title}`,
+        body: `"${title}" başlıklı ilanınızda küçük düzeltmeler yaptık. Değişiklikleri ilan sayfanızdan görebilirsiniz.`,
+        type: "listing_approved",
+        listingId: id,
+      });
     }
+    return null;
   },
 
   approveListing: async (id, options) => {
@@ -283,7 +286,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
           : `"${listingTitle}" başlıklı ilanınız incelendi ve vitrinde yayına alındı.`;
 
         try {
-          await sendListingNotificationPush({
+          return await sendListingNotificationPush({
             userId: ownerId,
             title: notifTitle,
             body: notifMessage,
@@ -292,8 +295,10 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
           });
         } catch (notifErr) {
           console.warn("Notification push fallback:", notifErr);
+          return "Bildirim gönderilemedi.";
         }
       }
+      return NO_OWNER;
     } catch (e) {
       console.error("approveListing hatası:", e);
       throw e instanceof Error ? e : new Error("İşlem tamamlanamadı.");
@@ -340,7 +345,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
         const revTitle = `İlanınızı Gözden Geçirin: ${listingTitle}`;
         const revMessage = `Yönetici Notu: ${note}`;
         try {
-          await sendListingNotificationPush({
+          return await sendListingNotificationPush({
             userId: ownerId,
             title: revTitle,
             body: revMessage,
@@ -349,8 +354,10 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
           });
         } catch (notifErr) {
           console.warn("Notification push fallback:", notifErr);
+          return "Bildirim gönderilemedi.";
         }
       }
+      return NO_OWNER;
     } catch (e) {
       console.error("requestRevision hatası:", e);
       throw e instanceof Error ? e : new Error("İşlem tamamlanamadı.");
@@ -396,7 +403,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
         const rejTitle = `İlanınız Onaylanmadı: ${listingTitle}`;
         const rejMessage = `"${listingTitle}" başlıklı ilanınız platform kurallarına uygun görülmedi.\nSebep: ${reason}`;
         try {
-          await sendListingNotificationPush({
+          return await sendListingNotificationPush({
             userId: ownerId,
             title: rejTitle,
             body: rejMessage,
@@ -405,8 +412,10 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
           });
         } catch (notifErr) {
           console.warn("Notification push fallback:", notifErr);
+          return "Bildirim gönderilemedi.";
         }
       }
+      return NO_OWNER;
     } catch (e) {
       console.error("rejectListing hatası:", e);
       throw e instanceof Error ? e : new Error("İşlem tamamlanamadı.");
@@ -542,7 +551,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
         }
 
         try {
-          reporterNotified = await sendListingNotificationPush({
+          const problem = await sendListingNotificationPush({
             userId: reporterId,
             title: notifTitle,
             body: notifMessage,
@@ -550,6 +559,7 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
             listingId: targetListingId || reportId,
             relatedId: targetListingId || reportId,
           });
+          reporterNotified = problem === null;
         } catch (notifErr) {
           console.warn("Notification push error:", notifErr);
         }
