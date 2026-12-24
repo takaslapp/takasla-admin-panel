@@ -82,7 +82,7 @@ export function Sheet({
   return createPortal(
     <div className={cn("fixed inset-0", variant === "center" ? "z-[130]" : "z-[110]")}>
       <div
-        className="absolute inset-0 bg-ink/40 animate-in fade-in duration-150"
+        className="absolute inset-0 bg-scrim/40 dark:bg-black/60 animate-in fade-in duration-150"
         onClick={() => !busy && onClose()}
         aria-hidden
       />

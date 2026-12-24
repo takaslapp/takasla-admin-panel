@@ -163,11 +163,11 @@ export function SuggestionsPage() {
               variant={activeTab === "yeni" ? "dark" : "outline"}
               size="sm"
               onClick={() => setActiveTab("yeni")}
-              className={newCount > 0 ? "border-amber-400 bg-amber-50/70 text-amber-900 hover:bg-amber-100" : ""}
+              className={newCount > 0 ? "border-amber-400 bg-amber-50/70 text-amber-900 hover:bg-amber-100 dark:border-warn/40 dark:bg-warn-soft dark:text-warn dark:hover:bg-warn-soft" : ""}
             >
               Yeni ({newCount})
               {newCount > 0 && (
-                <span className="ml-1.5 rounded-full bg-amber-600 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                <span className="ml-1.5 rounded-full bg-amber-600 px-1.5 py-0.2 text-[10px] font-bold text-white dark:bg-warn dark:text-on-warn">
                   {newCount}
                 </span>
               )}
@@ -233,17 +233,17 @@ export function SuggestionsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-line/60">
                     <div className="flex flex-wrap items-center gap-2">
                       {s.rawType === "app_issue" ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700 border border-rose-200/60">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-700 border border-rose-200/60 dark:border-bad/20 dark:bg-bad-soft dark:text-bad">
                           <AlertCircle className="size-3.5" />
                           Uygulama Sorunu
                         </span>
                       ) : s.rawType === "feedback" ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 border border-blue-200/60">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 border border-blue-200/60 dark:border-blue-400/20 dark:bg-blue-400/15 dark:text-blue-300">
                           <MessageSquare className="size-3.5" />
                           Geri Bildirim
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200/60">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200/60 dark:border-forest/20 dark:bg-info-soft dark:text-forest">
                           <Lightbulb className="size-3.5" />
                           Öneri / Gelişim Fikri
                         </span>
@@ -474,29 +474,29 @@ export function AnalyticsPage() {
                 <AreaChart data={monthlyTrendData} margin={{ top: 12, right: 12, left: -20, bottom: 0 }}>
                   <defs>
                     <linearGradient id="userGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#0F5132" stopOpacity={0.25} />
-                      <stop offset="100%" stopColor="#0F5132" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="var(--color-chart-1)" stopOpacity={0.25} />
+                      <stop offset="100%" stopColor="var(--color-chart-1)" stopOpacity={0.02} />
                     </linearGradient>
                     <linearGradient id="listingGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#D97706" stopOpacity={0.25} />
-                      <stop offset="100%" stopColor="#D97706" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="var(--color-chart-2)" stopOpacity={0.25} />
+                      <stop offset="100%" stopColor="var(--color-chart-2)" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="var(--color-line)" vertical={false} />
                   <XAxis dataKey="period" tick={{ fill: "var(--color-muted)", fontSize: 12 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: "var(--color-muted)", fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid var(--color-line)", fontSize: 12 }} />
-                  <Area type="monotone" dataKey="kayit" name="Yeni Üye Kaydı" stroke="#0F5132" fill="url(#userGrad)" strokeWidth={2.5} />
-                  <Area type="monotone" dataKey="ilan" name="Eklenen İlan" stroke="#D97706" fill="url(#listingGrad)" strokeWidth={2.5} />
+                  <Tooltip contentStyle={{ background: "var(--color-tooltip)", borderRadius: 12, border: "1px solid var(--color-line)", fontSize: 12 }} />
+                  <Area type="monotone" dataKey="kayit" name="Yeni Üye Kaydı" stroke="var(--color-chart-1)" fill="url(#userGrad)" strokeWidth={2.5} />
+                  <Area type="monotone" dataKey="ilan" name="Eklenen İlan" stroke="var(--color-chart-2)" fill="url(#listingGrad)" strokeWidth={2.5} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
             <div className="mt-3 flex items-center justify-center gap-6 text-xs font-semibold">
               <span className="flex items-center gap-1.5 text-forest">
-                <span className="size-2.5 rounded-full bg-forest" /> Yeni Üye Kaydı
+                <span className="size-2.5 rounded-full bg-chart-3" /> Yeni Üye Kaydı
               </span>
-              <span className="flex items-center gap-1.5 text-amber-600">
-                <span className="size-2.5 rounded-full bg-amber-500" /> Eklenen İlan
+              <span className="flex items-center gap-1.5 text-amber-600 dark:text-warn">
+                <span className="size-2.5 rounded-full bg-amber-500 dark:bg-chart-2" /> Eklenen İlan
               </span>
             </div>
           </Panel>
@@ -516,8 +516,8 @@ export function AnalyticsPage() {
                   <CartesianGrid stroke="var(--color-line)" vertical={false} />
                   <XAxis dataKey="name" tick={{ fill: "var(--color-muted)", fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis tick={{ fill: "var(--color-muted)", fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid var(--color-line)", fontSize: 12 }} />
-                  <Bar dataKey="n" name="İlan Sayısı" fill="var(--color-forest)" radius={[6, 6, 0, 0]} />
+                  <Tooltip cursor={{ fill: "var(--color-chart-cursor)" }} contentStyle={{ background: "var(--color-tooltip)", borderRadius: 12, border: "1px solid var(--color-line)", fontSize: 12 }} />
+                  <Bar dataKey="n" name="İlan Sayısı" fill="var(--color-chart-3)" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

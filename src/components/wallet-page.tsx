@@ -328,7 +328,7 @@ export function WalletPage() {
                     onClick={() => setSelectedId(p.user_id)}
                     className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-shell/60"
                   >
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-fg">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft text-ok-fg">
                       <ShoppingBag className="size-4" />
                     </span>
                     <span className="min-w-0 flex-1">
@@ -570,7 +570,7 @@ function WalletUserSheet({
                     className={cn(
                       "rounded-lg border px-2.5 py-1.5 text-left text-xs",
                       reason === r
-                        ? "border-forest bg-forest text-card"
+                        ? "border-forest bg-solid text-on-solid"
                         : "border-line bg-card text-ink/80 hover:border-forest/40 hover:bg-shell",
                     )}
                   >

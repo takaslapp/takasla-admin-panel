@@ -1,9 +1,21 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { Toaster } from "sonner";
 import { AuthProvider } from "@/lib/auth/provider";
+import { THEME_SCRIPT, useTheme, watchTheme } from "@/lib/theme";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "Takasla - Admin Paneli";
+
+function ThemedToaster() {
+  return <Toaster richColors theme={useTheme()} position="top-right" />;
+}
+
+/** Giriş ekranında da çalışsın diye oturum denetiminin dışında durur */
+function ThemeWatcher() {
+  useEffect(watchTheme, []);
+  return null;
+}
 
 export const Route = createRootRoute({
   head: () => ({
@@ -33,13 +45,15 @@ export const Route = createRootRoute({
   component: () => (
     <html lang="tr" className="antialiased" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <HeadContent />
       </head>
       <body>
         <AuthProvider>
           <Outlet />
-          <Toaster richColors position="top-right" />
+          <ThemedToaster />
         </AuthProvider>
+        <ThemeWatcher />
         <Scripts />
       </body>
     </html>

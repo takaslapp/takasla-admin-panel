@@ -255,9 +255,9 @@ export function OverviewPage() {
                         className={cn(
                           "min-w-7 rounded-full px-2 py-0.5 text-center text-xs font-semibold tabular-nums",
                           a.count > 0 && a.urgent
-                            ? "bg-warn text-white"
+                            ? "bg-warn text-on-warn"
                             : a.count > 0
-                              ? "bg-forest text-card"
+                              ? "bg-solid text-on-solid"
                               : "bg-shell text-muted",
                         )}
                       >

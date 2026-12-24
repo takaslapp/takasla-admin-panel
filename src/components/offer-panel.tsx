@@ -82,19 +82,19 @@ export function OfferPanel() {
               <YAxis allowDecimals={false} tick={{ fill: "var(--color-muted)", fontSize: 12 }} axisLine={false} tickLine={false} />
               <Tooltip
                 cursor={{ fill: "var(--color-shell)" }}
-                contentStyle={{ borderRadius: 12, border: "1px solid var(--color-line)", fontSize: 12 }}
+                contentStyle={{ background: "var(--color-tooltip)", borderRadius: 12, border: "1px solid var(--color-line)", fontSize: 12 }}
               />
-              <Bar dataKey="teklif" name="Gönderilen" fill="#D97706" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="kabul" name="Kabul edilen" fill="var(--color-forest)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="teklif" name="Gönderilen" fill="var(--color-chart-2)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="kabul" name="Kabul edilen" fill="var(--color-chart-3)" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
         <div className="mt-3 flex items-center justify-center gap-6 text-xs font-medium text-ink">
           <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-[#D97706]" /> Gönderilen
+            <span className="size-2.5 rounded-full bg-chart-2" /> Gönderilen
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-forest" /> Kabul edilen
+            <span className="size-2.5 rounded-full bg-chart-3" /> Kabul edilen
           </span>
         </div>
       </Panel>

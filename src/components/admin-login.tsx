@@ -206,7 +206,7 @@ export function AdminLogin({ initialError, onSuccess }: AdminLoginProps) {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-forest py-3 px-4 text-sm font-semibold text-accent shadow-md hover:bg-forest/90 active:scale-[0.99] transition-all disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 rounded-xl bg-solid py-3 px-4 text-sm font-semibold text-accent dark:text-on-solid shadow-md hover:bg-solid/90 active:scale-[0.99] transition-all disabled:pointer-events-none disabled:opacity-60 cursor-pointer"
             >
               {isSubmitting ? (
                 <>

@@ -17,16 +17,16 @@ const FILTERS: { key: string; label: string; match: (a: string) => boolean }[] =
 ];
 
 const TONE: Record<string, string> = {
-  listing_removed: "bg-rose-100 text-rose-800",
-  listing_rejected: "bg-rose-100 text-rose-800",
-  user_suspended: "bg-rose-100 text-rose-800",
-  listing_approved: "bg-emerald-100 text-emerald-800",
-  user_unsuspended: "bg-emerald-100 text-emerald-800",
-  listing_revision_requested: "bg-amber-100 text-amber-800",
-  wallet_adjusted: "bg-sky-100 text-sky-800",
-  blog_post_published: "bg-emerald-100 text-emerald-800",
-  blog_post_deleted: "bg-rose-100 text-rose-800",
-  blog_post_unpublished: "bg-amber-100 text-amber-800",
+  listing_removed: "bg-rose-100 text-rose-800 dark:bg-bad-soft dark:text-bad",
+  listing_rejected: "bg-rose-100 text-rose-800 dark:bg-bad-soft dark:text-bad",
+  user_suspended: "bg-rose-100 text-rose-800 dark:bg-bad-soft dark:text-bad",
+  listing_approved: "bg-emerald-100 text-emerald-800 dark:bg-info-soft dark:text-forest",
+  user_unsuspended: "bg-emerald-100 text-emerald-800 dark:bg-info-soft dark:text-forest",
+  listing_revision_requested: "bg-amber-100 text-amber-800 dark:bg-warn-soft dark:text-warn",
+  wallet_adjusted: "bg-sky-100 text-sky-800 dark:bg-sky-400/15 dark:text-sky-300",
+  blog_post_published: "bg-emerald-100 text-emerald-800 dark:bg-info-soft dark:text-forest",
+  blog_post_deleted: "bg-rose-100 text-rose-800 dark:bg-bad-soft dark:text-bad",
+  blog_post_unpublished: "bg-amber-100 text-amber-800 dark:bg-warn-soft dark:text-warn",
 };
 
 function formatDate(iso: string) {
@@ -114,7 +114,7 @@ export function AuditLogPage() {
               type="button"
               onClick={() => setFilter(f.key)}
               className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                filter === f.key ? "bg-forest text-card" : "bg-shell/80 text-forest hover:bg-shell"
+                filter === f.key ? "bg-solid text-on-solid" : "bg-shell/80 text-forest hover:bg-shell"
               }`}
             >
               {f.label}

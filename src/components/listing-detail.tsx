@@ -62,7 +62,7 @@ export function ListingThumb({ listing, className }: { listing: Listing; classNa
         </span>
       )}
       {listing.images && listing.images.length > 1 ? (
-        <span className="absolute bottom-0.5 right-0.5 rounded bg-ink/75 px-1 text-[10px] font-semibold leading-4 text-card">
+        <span className="absolute bottom-0.5 right-0.5 rounded bg-scrim/75 px-1 text-[10px] font-semibold leading-4 text-chrome">
           +{listing.images.length - 1}
         </span>
       ) : null}
@@ -91,7 +91,7 @@ function Gallery({ listing }: { listing: Listing }) {
           <img src={images[index] || images[0]} alt={listing.title} className="size-full object-contain" />
         </a>
         {images.length > 1 ? (
-          <span className="absolute bottom-2 right-2 rounded-md bg-ink/75 px-2 py-0.5 text-xs font-medium text-card">
+          <span className="absolute bottom-2 right-2 rounded-md bg-scrim/75 px-2 py-0.5 text-xs font-medium text-chrome">
             {index + 1} / {images.length}
           </span>
         ) : null}

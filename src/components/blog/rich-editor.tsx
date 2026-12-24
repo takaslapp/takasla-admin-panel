@@ -156,7 +156,7 @@ function ToolButton({
       title={label}
       className={cn(
         "grid size-9 shrink-0 place-items-center rounded-lg text-ink/80 transition-colors disabled:opacity-35",
-        active ? "bg-forest text-card" : "hover:bg-shell hover:text-ink",
+        active ? "bg-solid text-on-solid" : "hover:bg-shell hover:text-ink",
       )}
     >
       {children}
@@ -199,7 +199,7 @@ function LinkEditor({ editor, onClose }: { editor: Editor; onClose: () => void }
         aria-label="Bağlantı adresi"
         className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-card px-2.5 text-sm outline-none focus:border-forest"
       />
-      <button type="submit" className="h-9 rounded-lg bg-forest px-3 text-xs font-semibold text-card">
+      <button type="submit" className="h-9 rounded-lg bg-solid px-3 text-xs font-semibold text-on-solid">
         Uygula
       </button>
       {current ? (

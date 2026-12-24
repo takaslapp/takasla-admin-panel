@@ -45,10 +45,10 @@ function NotificationPreview({ title, body }: { title: string; body: string }) {
           <span className="font-medium uppercase tracking-wide">Takasla</span>
           <span className="ml-auto">şimdi</span>
         </div>
-        <p className={cn("mt-2 text-sm font-semibold text-ink", !title && "text-muted/60")}>
+        <p className={cn("mt-2 text-sm font-semibold text-ink", !title && "text-muted/60 dark:text-muted/80")}>
           {title || "Bildirim başlığı"}
         </p>
-        <p className={cn("mt-0.5 text-sm leading-snug text-ink/80", !body && "text-muted/60")}>
+        <p className={cn("mt-0.5 text-sm leading-snug text-ink/80", !body && "text-muted/60 dark:text-muted/80")}>
           {body || "Bildirim mesajı burada görünür."}
         </p>
       </div>
@@ -645,7 +645,7 @@ export function NotificationsPage() {
                 className={cn(
                   "h-9 rounded-full border px-3 text-xs font-medium transition-colors",
                   templateCategory === cat
-                    ? "border-forest bg-forest text-card"
+                    ? "border-forest bg-solid text-on-solid"
                     : "border-line bg-card text-ink hover:bg-shell",
                 )}
               >

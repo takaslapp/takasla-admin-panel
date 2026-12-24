@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* "dark:" sınıfları cihazın ayarına değil, paneldeki gece modu seçimine bakar (src/lib/theme.ts) */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
   --color-bg: #10231c;
   --color-shell: #eef3e4;
@@ -18,11 +21,68 @@
   --color-bad: #b42318;
   --color-bad-soft: #fdecec;
   --color-info-soft: #dceee6;
+  /* Sayfa zemini */
+  --color-page: #eef3e4;
+  /* Her iki modda da koyu kalan yüzeylerin (yan menü, fotoğraf etiketi) yazısı ve karartması */
+  --color-chrome: #f7f9f0;
+  --color-scrim: #163228;
+  /* Dolu düğme ve rozetler. "forest" ve "bad" gecede yazı için açılır, bunlar koyu kalır */
+  --color-solid: #255a47;
+  --color-on-solid: #f7f9f0;
+  --color-bad-solid: #b42318;
+  --color-on-warn: #ffffff;
+  --color-ok-fg: #255a47;
+  --color-chart-1: #0f5132;
+  --color-chart-2: #d97706;
+  --color-chart-3: #255a47;
+  --color-chart-cursor: #cccccc;
+  --color-tooltip: #ffffff;
   --font-sans: "Manrope", "Segoe UI", system-ui, sans-serif;
   --font-display: "Manrope", "Segoe UI", system-ui, sans-serif;
 }
 
+/* Gece modu: sınıflar aynı kalır, renk değişkenleri değişir */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  scrollbar-color: #3d5047 transparent;
+  --color-bg: #0a110e;
+  --color-page: #0f1714;
+  --color-card: #17211d;
+  --color-shell: #22302a;
+  --color-line: #2c3b34;
+  --color-ink: #e6ede6;
+  --color-muted: #adbdb4;
+  --color-forest: #93cdb0;
+  --color-teal: #93cdb0;
+  --color-accent-soft: #2a3818;
+  --color-ok-fg: #cfe07a;
+  --color-warn: #f0a860;
+  --color-warn-soft: #33261a;
+  --color-bad: #f59a90;
+  --color-bad-soft: #3a2220;
+  --color-info-soft: #1d352b;
+  --color-solid: #2c6b53;
+  --color-on-solid: #f2f7f0;
+  --color-bad-solid: #b93a2e;
+  --color-on-warn: #0a110e;
+  --color-chart-1: #3f9d74;
+  --color-chart-2: #d97706;
+  --color-chart-3: #3f9d74;
+  --color-chart-cursor: #22302a;
+  --color-tooltip: #17211d;
+}
+
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+  transition: none !important;
+}
+
 @layer base {
+  :root[data-theme="dark"] ::placeholder {
+    color: var(--color-muted);
+  }
+
   /* "clip" yatay taşmayı keser ama kaydırma kabı oluşturmaz. "hidden" kullanılınca body
      kaydırma kabına dönüşüyor, sol menünün "sticky" davranışı bozulup menü sayfayla kayıyordu. */
   html,
@@ -123,6 +183,7 @@ html {
   border-radius: 0.9rem;
   padding: 0.85rem 1rem;
 }
+[data-theme="dark"] .blog-editor .blog-callout { border-color: #34503f; background: var(--color-info-soft); }
 .blog-editor .blog-callout-body > p + p { margin-top: 0.5em; }
 .blog-editor img {
   display: block;
@@ -139,7 +200,7 @@ html {
 .blog-editor th { background: var(--color-shell); font-weight: 700; text-align: left; }
 .blog-editor th > p,
 .blog-editor td > p { margin: 0; }
-.blog-editor .selectedCell { background: #eef5c8; }
+.blog-editor .selectedCell { background: var(--color-accent-soft); }
 .blog-editor p.is-empty::before,
 .blog-editor h2.is-empty::before,
 .blog-editor h3.is-empty::before {

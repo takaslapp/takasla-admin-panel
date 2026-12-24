@@ -212,18 +212,18 @@ function GooglePreview({ title, description, slug }: { title: string; descriptio
   const t = title || "Yazı başlığı";
   const d = description || "Yazının kısa özeti burada görünecek.";
   return (
-    <div className="rounded-xl border border-line bg-white p-3 font-[arial,sans-serif]">
+    <div className="rounded-xl border border-line bg-white p-3 font-[arial,sans-serif] dark:bg-[#202124]">
       <div className="flex items-center gap-2">
         <img src="/logo-takasla-clean.png" alt="" className="size-6 rounded-full border border-line bg-bg object-contain p-0.5" />
         <div className="min-w-0 leading-tight">
-          <p className="text-[13px] text-[#202124]">Takasla</p>
-          <p className="truncate text-[12px] text-[#4d5156]">takaslapp.com › blog › {slug || "yazi-adresi"}</p>
+          <p className="text-[13px] text-[#202124] dark:text-[#dadce0]">Takasla</p>
+          <p className="truncate text-[12px] text-[#4d5156] dark:text-[#bdc1c6]">takaslapp.com › blog › {slug || "yazi-adresi"}</p>
         </div>
       </div>
-      <p className="mt-1.5 line-clamp-2 text-[18px] leading-snug text-[#1a0dab]">
+      <p className="mt-1.5 line-clamp-2 text-[18px] leading-snug text-[#1a0dab] dark:text-[#8ab4f8]">
         {t.length > 60 ? `${t.slice(0, 58)}…` : t}
       </p>
-      <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-[#4d5156]">
+      <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-[#4d5156] dark:text-[#bdc1c6]">
         {d.length > 160 ? `${d.slice(0, 157)}…` : d}
       </p>
     </div>
@@ -491,7 +491,7 @@ export function BlogEditorPage({ id }: { id?: string }) {
               (tarayıcı kapanmış olabilir).
             </p>
             <div className="mt-2 flex gap-2">
-              <button type="button" onClick={restoreLocal} className="rounded-lg bg-warn px-3 py-1.5 text-xs font-semibold text-white">
+              <button type="button" onClick={restoreLocal} className="rounded-lg bg-warn px-3 py-1.5 text-xs font-semibold text-on-warn">
                 Geri yükle
               </button>
               <button type="button" onClick={discardLocal} className="rounded-lg border border-warn/30 px-3 py-1.5 text-xs font-semibold">
@@ -520,7 +520,7 @@ export function BlogEditorPage({ id }: { id?: string }) {
               aria-label="Yazı başlığı"
               rows={1}
               maxLength={120}
-              className="field-sizing-content w-full resize-none overflow-hidden bg-transparent text-[1.6rem] font-bold leading-tight text-ink outline-none placeholder:text-muted/50 sm:text-[2rem]"
+              className="field-sizing-content w-full resize-none overflow-hidden bg-transparent text-[1.6rem] font-bold leading-tight text-ink outline-none placeholder:text-muted/50 dark:placeholder:text-muted/70 sm:text-[2rem]"
             />
             <div className="mt-3 border-t border-line pt-3">
               <div className="mb-1 flex items-center justify-between">
@@ -536,7 +536,7 @@ export function BlogEditorPage({ id }: { id?: string }) {
                 maxLength={260}
                 rows={2}
                 placeholder="Okuyucuya bu yazıda ne öğreneceğini 1-2 cümleyle anlatın."
-                className="field-sizing-content w-full resize-none overflow-hidden bg-transparent text-base leading-relaxed text-ink/80 outline-none placeholder:text-muted/50"
+                className="field-sizing-content w-full resize-none overflow-hidden bg-transparent text-base leading-relaxed text-ink/80 outline-none placeholder:text-muted/50 dark:placeholder:text-muted/70"
               />
             </div>
           </div>

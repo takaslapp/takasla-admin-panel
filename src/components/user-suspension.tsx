@@ -80,7 +80,7 @@ export function UserSuspensionSection({ userId, userName, isAdminUser, history, 
       {active ? (
         <div className="rounded-xl border border-bad/20 bg-bad-soft p-3 space-y-1.5">
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-bad px-2 py-0.5 text-[11px] font-semibold text-white">Askıda</span>
+            <span className="rounded-full bg-bad-solid px-2 py-0.5 text-[11px] font-semibold text-white">Askıda</span>
             <span className="text-xs text-bad">{formatDate(active.suspended_at)}</span>
           </div>
           <p className="text-sm text-ink whitespace-pre-wrap break-words">{active.reason}</p>
@@ -123,7 +123,7 @@ export function UserSuspensionSection({ userId, userName, isAdminUser, history, 
               type="button"
               onClick={handleSuspend}
               disabled={busy || reason.trim().length < 3}
-              className="h-10 rounded-xl bg-bad px-4 text-sm font-medium text-white hover:bg-bad/90 disabled:opacity-50"
+              className="h-10 rounded-xl bg-bad-solid px-4 text-sm font-medium text-white hover:bg-bad-solid/90 disabled:opacity-50"
             >
               {busy ? "Askıya alınıyor…" : "Askıya al"}
             </button>
@@ -149,7 +149,7 @@ export function UserSuspensionSection({ userId, userName, isAdminUser, history, 
               type="button"
               onClick={handleUnsuspend}
               disabled={busy}
-              className="h-10 rounded-xl bg-forest px-4 text-sm font-medium text-card hover:bg-forest/90 disabled:opacity-50"
+              className="h-10 rounded-xl bg-solid px-4 text-sm font-medium text-on-solid hover:bg-solid/90 disabled:opacity-50"
             >
               {busy ? "Kaldırılıyor…" : "Askıyı kaldır"}
             </button>
@@ -163,7 +163,7 @@ export function UserSuspensionSection({ userId, userName, isAdminUser, history, 
           onClick={() => setMode(active ? "unsuspend" : "suspend")}
           className={`h-10 w-full sm:w-auto rounded-xl px-4 text-sm font-medium transition-colors ${
             active
-              ? "bg-forest text-card hover:bg-forest/90"
+              ? "bg-solid text-on-solid hover:bg-solid/90"
               : "border border-bad/30 bg-card text-bad hover:bg-bad-soft"
           }`}
         >

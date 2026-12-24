@@ -384,7 +384,7 @@ export function BannersPage() {
                   <div
                     key={banner.id}
                     className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl bg-shell/40 ring-1 transition-all hover:shadow-md ${
-                      banner.is_active ? "ring-line/70" : "ring-line/30 opacity-70"
+                      banner.is_active ? "ring-line/70" : "ring-line/30 opacity-70 dark:opacity-80"
                     }`}
                   >
                     <div>
@@ -406,7 +406,7 @@ export function BannersPage() {
                           <span
                             className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-md ${
                               banner.is_active
-                                ? "bg-emerald-500/90 text-white shadow-sm"
+                                ? "bg-emerald-500/90 text-white shadow-sm dark:bg-emerald-700/90"
                                 : "bg-zinc-700/80 text-zinc-300"
                             }`}
                           >
@@ -801,7 +801,7 @@ export function BannersPage() {
               <Button
                 size="sm"
                 onClick={handleDelete}
-                className="bg-bad hover:bg-bad/90 text-white font-semibold"
+                className="bg-bad-solid hover:bg-bad-solid/90 text-white font-semibold"
               >
                 Evet, Sil
               </Button>

@@ -8,6 +8,7 @@ import {
   Lightbulb,
   LogOut,
   Megaphone,
+  Moon,
   MoreHorizontal,
   Package,
   RotateCw,
@@ -15,6 +16,7 @@ import {
   ShieldAlert,
   Coins,
   Newspaper,
+  Sun,
   User as UserIcon,
   Users,
 } from "lucide-react";
@@ -22,6 +24,7 @@ import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useAdminStore } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
+import { setTheme, useTheme } from "@/lib/theme";
 import { Button } from "./ui/button";
 import { Sheet } from "./ui/sheet";
 
@@ -62,7 +65,7 @@ function CountBadge({ count, tone = "warn", className }: { count: number; tone?:
     <span
       className={cn(
         "min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 tabular-nums",
-        tone === "warn" ? "bg-warn text-white" : "bg-card/15 text-card",
+        tone === "warn" ? "bg-warn text-on-warn" : "bg-chrome/15 text-chrome",
         className,
       )}
     >
@@ -88,6 +91,8 @@ export function AdminShell({
   children: React.ReactNode;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const isDark = useTheme() === "dark";
+  const themeLabel = isDark ? "Gündüz moduna geç" : "Gece moduna geç";
   const [moreOpen, setMoreOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -176,12 +181,12 @@ export function AdminShell({
   const moreActive = NAV.some((n) => !MOBILE_PRIMARY.includes(n.to) && isActive(pathname, n.to));
 
   const iconButton =
-    "relative grid size-10 place-items-center rounded-xl text-card/80 transition-colors hover:bg-card/10 hover:text-card";
+    "relative grid size-10 place-items-center rounded-xl text-chrome/80 transition-colors hover:bg-chrome/10 hover:text-chrome";
 
   return (
-    <div className="min-h-dvh w-full bg-shell lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <div className="min-h-dvh w-full bg-page lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
       {/* MASAÜSTÜ YAN MENÜ */}
-      <aside className="sticky top-0 hidden h-dvh flex-col bg-bg text-card lg:flex">
+      <aside className="sticky top-0 hidden h-dvh flex-col bg-bg text-chrome lg:flex dark:border-r dark:border-line/60">
         <div className="flex h-16 items-center px-5">
           <Link to="/" aria-label="Genel bakış">
             <img src="/logo-takasla-clean.png" alt="Takasla" className="h-7 w-auto" />
@@ -199,7 +204,7 @@ export function AdminShell({
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
-                  active ? "bg-card/10 font-medium text-card" : "text-card/70 hover:bg-card/5 hover:text-card",
+                  active ? "bg-chrome/10 font-medium text-chrome" : "text-chrome/70 hover:bg-chrome/5 hover:text-chrome",
                 )}
               >
                 <Icon className={cn("size-4 shrink-0", active ? "text-accent" : "")} />
@@ -209,11 +214,11 @@ export function AdminShell({
             );
           })}
         </nav>
-        <div className="border-t border-card/10 p-3">
+        <div className="border-t border-chrome/10 p-3">
           <button
             type="button"
             onClick={() => setShowLogoutConfirm(true)}
-            className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm text-card/70 transition-colors hover:bg-card/5 hover:text-card"
+            className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm text-chrome/70 transition-colors hover:bg-chrome/5 hover:text-chrome"
           >
             <LogOut className="size-4" />
             Çıkış yap
@@ -223,11 +228,21 @@ export function AdminShell({
 
       <div className="flex min-w-0 flex-col">
         {/* ÜST ÇUBUK */}
-        <header className="flex h-14 items-center justify-between gap-2 bg-bg px-3 text-card lg:h-16 lg:justify-end lg:bg-transparent lg:px-8 lg:text-ink">
+        <header className="flex h-14 items-center justify-between gap-2 bg-bg px-3 text-chrome lg:h-16 lg:justify-end lg:bg-transparent lg:px-8 lg:text-ink">
           <Link to="/" aria-label="Genel bakış" className="lg:hidden">
             <img src="/logo-takasla-clean.png" alt="Takasla" className="h-6 w-auto" />
           </Link>
           <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setTheme(isDark ? "light" : "dark")}
+              aria-label={themeLabel}
+              title={themeLabel}
+              data-tema-dugmesi
+              className={cn(iconButton, "lg:text-muted lg:hover:bg-ink/5 lg:hover:text-ink")}
+            >
+              {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+            </button>
             <button
               type="button"
               onClick={handlePageReload}
@@ -246,7 +261,7 @@ export function AdminShell({
             >
               <Bell className="size-4" />
               {unreadCount > 0 ? (
-                <span className="absolute right-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-warn px-1 text-[10px] font-semibold leading-4 text-white">
+                <span className="absolute right-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-warn px-1 text-[10px] font-semibold leading-4 text-on-warn">
                   {unreadCount}
                 </span>
               ) : null}
@@ -599,7 +614,7 @@ export function StatusChip({
   children: React.ReactNode;
 }) {
   const map = {
-    ok: "bg-accent-soft text-accent-fg",
+    ok: "bg-accent-soft text-ok-fg",
     warn: "bg-warn-soft text-warn",
     bad: "bg-bad-soft text-bad",
     mute: "bg-shell text-muted",

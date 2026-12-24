@@ -61,9 +61,9 @@ export function FilterTabs<T extends string>({
                   className={cn(
                     "min-w-5 rounded-full px-1.5 py-px text-center text-[11px] font-semibold tabular-nums",
                     t.attention && t.count > 0
-                      ? "bg-warn text-white"
+                      ? "bg-warn text-on-warn"
                       : active
-                        ? "bg-forest text-card"
+                        ? "bg-solid text-on-solid"
                         : "bg-shell text-muted",
                   )}
                 >
@@ -197,7 +197,7 @@ export function EmptyState({
 export type Tone = "ok" | "warn" | "bad" | "mute" | "info";
 
 const toneClass: Record<Tone, string> = {
-  ok: "bg-accent-soft text-accent-fg",
+  ok: "bg-accent-soft text-ok-fg",
   warn: "bg-warn-soft text-warn",
   bad: "bg-bad-soft text-bad",
   mute: "bg-shell text-muted",
@@ -387,7 +387,7 @@ export function PresetGroups({
                   className={cn(
                     "inline-flex items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-xs transition-colors",
                     on
-                      ? "border-forest bg-forest text-card"
+                      ? "border-forest bg-solid text-on-solid"
                       : "border-line bg-card text-ink/80 hover:border-forest/40 hover:bg-shell",
                   )}
                 >
