@@ -1,8 +1,17 @@
-import { CheckCircle2, ChevronRight, Inbox, Lightbulb, PenLine, ShieldAlert } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, ChevronRight, Clock, Inbox, Lightbulb, PenLine, ShieldAlert } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
 import { isOnAir } from "@/lib/listing-expiry";
 import { useAdminStore } from "@/lib/store";
+import {
+  closingOffers,
+  isStaleRevision,
+  isStaleTrade,
+  OFFER_CLOSING_HOURS,
+  splitTrades,
+  STALE_REVISION_DAYS,
+  STALE_TRADE_DAYS,
+} from "@/lib/swap-trades";
 import { cn } from "@/lib/utils";
 import { AdminShell } from "./admin-shell";
 import { ListingStatusBadge, ListingThumb } from "./listing-detail";
@@ -130,6 +139,7 @@ export function OverviewPage() {
   const reports = useAdminStore((s) => s.reports);
   const suggestions = useAdminStore((s) => s.suggestions);
   const swapStats = useAdminStore((s) => s.swapStats);
+  const swapTrades = useAdminStore((s) => s.swapTrades);
 
   useEffect(() => {
     fetchDashboardData();
@@ -138,6 +148,8 @@ export function OverviewPage() {
   const pendingListings = listings.filter((l) => l.status === "pending");
   const activeListings = listings.filter((l) => isOnAir(l));
   const revisionListings = listings.filter((l) => l.status === "revision_requested");
+  const staleRevisionCount = revisionListings.filter((l) => isStaleRevision(l)).length;
+  const { ongoing, recorded, unrecorded } = useMemo(() => splitTrades(swapTrades), [swapTrades]);
   const openReports = reports.filter((r) => r.status === "acik" || r.status === "inceleniyor");
   const openSuggestions = suggestions.filter((s) => s.status === "yeni" || s.status === "degerlendiriliyor");
 
@@ -164,9 +176,27 @@ export function OverviewPage() {
       urgent: true,
     },
     {
+      key: "stale-trades",
+      icon: ArrowLeftRight,
+      label: `${STALE_TRADE_DAYS} günü geçen takas`,
+      note: ongoing.length > 0 ? `${ongoing.length} takas sürüyor` : undefined,
+      count: ongoing.filter((t) => isStaleTrade(t)).length,
+      link: listingsLink("devam-eden"),
+      urgent: true,
+    },
+    {
+      key: "closing-offers",
+      icon: Clock,
+      label: `${OFFER_CLOSING_HOURS} saat içinde süresi bitecek teklif`,
+      count: closingOffers(swapTrades).length,
+      link: listingsLink("bitecek-teklifler"),
+      urgent: false,
+    },
+    {
       key: "revision",
       icon: PenLine,
       label: "Düzenleme bekleyen ilan",
+      note: staleRevisionCount > 0 ? `${staleRevisionCount} tanesi ${STALE_REVISION_DAYS} günü geçti` : undefined,
       count: revisionListings.length,
       link: listingsLink("revizyon"),
       urgent: false,
@@ -217,7 +247,10 @@ export function OverviewPage() {
                       >
                         <Icon className="size-4" />
                       </span>
-                      <span className={cn("flex-1 text-sm", a.count > 0 ? "text-ink" : "text-muted")}>{a.label}</span>
+                      <span className={cn("min-w-0 flex-1 text-sm", a.count > 0 ? "text-ink" : "text-muted")}>
+                        {a.label}
+                        {a.note ? <span className="block text-xs text-muted">{a.note}</span> : null}
+                      </span>
                       <span
                         className={cn(
                           "min-w-7 rounded-full px-2 py-0.5 text-center text-xs font-semibold tabular-nums",
@@ -251,8 +284,8 @@ export function OverviewPage() {
           <Kpi label="Yayındaki ilan" value={activeListings.length} hint={`${listings.length} ilan toplam`} link={listingsLink("yayinda")} />
           <Kpi
             label="Tamamlanan takas"
-            value={swapStats.completedOffers}
-            hint="İki tarafın onayıyla"
+            value={recorded}
+            hint={unrecorded > 0 ? `Ayrıca ${unrecorded} ilanın teklif kaydı yok` : "İki tarafın onayıyla"}
             link={listingsLink("takaslananlar")}
           />
           <Kpi

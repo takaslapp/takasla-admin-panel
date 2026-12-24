@@ -1,29 +1,34 @@
-import { AlertTriangle, ArrowLeftRight, BellRing, Check, ChevronLeft, ChevronRight, Inbox, Package, Pencil, Trash2 } from "lucide-react";
+import { AlertTriangle, BellRing, Check, ChevronLeft, ChevronRight, Inbox, Package, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import type { CompletedSwapPair, Listing } from "@/lib/data";
+import type { Listing } from "@/lib/data";
 import { fetchAuditLog } from "@/lib/audit";
 import { sendTargetedAnnouncement } from "@/lib/fcm";
 import { expiryText, isExpired, isExpiringSoon, isOnAir, REMINDER_TITLE, reminderBody } from "@/lib/listing-expiry";
 import { elapsed } from "@/lib/owner-insight";
 import { matchesSearch } from "@/lib/search";
 import { useAdminStore } from "@/lib/store";
+import { closingOffers, splitTrades, type SwapTrade } from "@/lib/swap-trades";
 import { cn } from "@/lib/utils";
 import { AdminShell } from "./admin-shell";
 import { ListingEditSheet } from "./listing-edit-sheet";
 import { ListingBadge, ListingDetailBody, ListingStatusBadge, ListingThumb } from "./listing-detail";
+import { SwapTradeList } from "./swap-trade-list";
 import { REJECT_PRESET_GROUPS, REVISION_PRESET_GROUPS } from "@/lib/moderation-presets";
-import { Badge, Callout, EmptyState, FilterTabs, PresetGroups, SearchField, TextAreaField } from "./ui/kit";
+import { Callout, EmptyState, FilterTabs, PresetGroups, SearchField, TextAreaField } from "./ui/kit";
 import { Button } from "./ui/button";
 import { Sheet } from "./ui/sheet";
 
-type Tab = "all" | "pending" | "approved" | "expiring" | "expired" | "completed" | "ongoing" | "revision_requested" | "rejected";
+type Tab = "all" | "pending" | "approved" | "expiring" | "expired" | "completed" | "ongoing" | "closing" | "revision_requested" | "rejected";
 
 /** Onay bekleyen ilanın ne kadardır beklediği (düzenlenip dönenlerde ilk eklenme zamanı yanıltır) */
-const waitingText = (l: Listing) =>
-  l.status === "pending" && !l.adminNote && l.createdAt ? `${elapsed(l.createdAt)} önce eklendi` : null;
+const waitingText = (l: Listing) => {
+  if (l.status === "pending" && !l.adminNote && l.createdAt) return `${elapsed(l.createdAt)} önce eklendi`;
+  if (l.status === "revision_requested" && l.reviewedAt) return `${elapsed(l.reviewedAt)} önce istendi`;
+  return null;
+};
 
-type DisplayItem = { kind: "single"; listing: Listing } | { kind: "pair"; pair: CompletedSwapPair };
+type DisplayItem = { kind: "single"; listing: Listing } | { kind: "trade"; trade: SwapTrade };
 
 const REMOVE_WARNING =
   "Bu işlem geri alınamaz. Bekleyen teklifler iptal edilir ve teklif sahiplerine 10 TakasPara iade edilir. Teklif geçmişi olan ilan sohbet kayıtları bozulmasın diye gizlenir; hiç teklif almamış ilan tamamen silinir.";
@@ -36,6 +41,7 @@ function initialTabFromUrl(): Tab {
   const sekme = new URLSearchParams(window.location.search).get("sekme");
   if (sekme === "takaslananlar") return "completed";
   if (sekme === "devam-eden") return "ongoing";
+  if (sekme === "bitecek-teklifler") return "closing";
   if (sekme === "onay-bekleyen") return "pending";
   if (sekme === "yayinda") return "approved";
   if (sekme === "suresi-dolan") return "expired";
@@ -54,7 +60,7 @@ export function ListingsPage() {
   const rejectListing = useAdminStore((s) => s.rejectListing);
   const deleteListing = useAdminStore((s) => s.deleteListing);
   const deleteMultipleListings = useAdminStore((s) => s.deleteMultipleListings);
-  const completedSwapPairs = useAdminStore((s) => s.completedSwapPairs);
+  const swapTrades = useAdminStore((s) => s.swapTrades);
 
   const [q, setQ] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>(initialTabFromUrl);
@@ -97,19 +103,25 @@ export function ListingsPage() {
   const pendingCount = useMemo(() => listings.filter((l) => l.status === "pending").length, [listings]);
   const approvedCount = useMemo(() => listings.filter((l) => isOnAir(l)).length, [listings]);
   // Tamamlanan takaslar ile kabul edilmiş ama henüz bitmemiş (devam eden) takaslar ayrı tutulur
-  const finishedPairs = useMemo(() => completedSwapPairs.filter((p) => p.status === "completed"), [completedSwapPairs]);
-  const ongoingPairs = useMemo(() => completedSwapPairs.filter((p) => p.status !== "completed"), [completedSwapPairs]);
+  const { finished, ongoing, recorded, unrecorded } = useMemo(() => splitTrades(swapTrades), [swapTrades]);
+  const closing = useMemo(() => closingOffers(swapTrades), [swapTrades]);
   const expiringCount = useMemo(() => listings.filter((l) => isExpiringSoon(l)).length, [listings]);
   const expiredCount = useMemo(() => listings.filter((l) => isExpired(l)).length, [listings]);
   const revisionCount = useMemo(() => listings.filter((l) => l.status === "revision_requested").length, [listings]);
   const rejectedCount = useMemo(() => listings.filter((l) => l.status === "rejected").length, [listings]);
-  const totalDisplayCount = uncompletedListings.length + finishedPairs.length;
+  const totalDisplayCount = uncompletedListings.length + finished.length;
 
   const displayItems = useMemo<DisplayItem[]>(() => {
-    const fields = (l: Listing | null) =>
-      l ? [l.title, l.ownerName, l.ownerUsername, l.category, l.city, l.wants, l.description, String(l.listingNo ?? "")] : [];
+    const fields = (l: Listing) =>
+      [l.title, l.ownerName, l.ownerUsername, l.category, l.city, l.wants, l.description, String(l.listingNo ?? "")];
     const matchSingle = (l: Listing) => matchesSearch(q, ...fields(l));
-    const matchPair = (p: CompletedSwapPair) => matchesSearch(q, ...fields(p.itemA), ...fields(p.itemB));
+    const tradeItems = (trades: SwapTrade[]) =>
+      trades
+        .filter((t) => {
+          const sides = t.receiver ? [t.sender, t.receiver] : [t.sender];
+          return matchesSearch(q, ...sides.flatMap((s) => [s.name, ...s.listings.flatMap(fields)]));
+        })
+        .map((trade) => ({ kind: "trade" as const, trade }));
     const singles = (pred: (l: Listing) => boolean) =>
       listings.filter((l) => pred(l) && matchSingle(l)).map((listing) => ({ kind: "single" as const, listing }));
 
@@ -128,33 +140,36 @@ export function ListingsPage() {
       case "expired":
         return byExpiry(singles((l) => isExpired(l)), -1);
       case "revision_requested":
-        return singles((l) => l.status === "revision_requested");
+        // En uzun süredir düzeltilmeyen üstte
+        return singles((l) => l.status === "revision_requested").sort(
+          (a, b) =>
+            Date.parse(a.listing.reviewedAt ?? a.listing.createdAt ?? "") -
+            Date.parse(b.listing.reviewedAt ?? b.listing.createdAt ?? ""),
+        );
       case "rejected":
         return singles((l) => l.status === "rejected");
       case "completed":
-        return finishedPairs.filter(matchPair).map((pair) => ({ kind: "pair" as const, pair }));
+        return tradeItems(finished);
       case "ongoing":
-        return ongoingPairs.filter(matchPair).map((pair) => ({ kind: "pair" as const, pair }));
+        return tradeItems(ongoing);
+      case "closing":
+        return tradeItems(closing);
       default: {
         // Tümü: takaslanmamışlar tekil, tamamlanan takaslar çift olarak
         const s: DisplayItem[] = uncompletedListings
           .filter(matchSingle)
           .map((listing) => ({ kind: "single" as const, listing }));
-        const p: DisplayItem[] = finishedPairs.filter(matchPair).map((pair) => ({ kind: "pair" as const, pair }));
-        return [...s, ...p];
+        return [...s, ...tradeItems(finished)];
       }
     }
-  }, [listings, finishedPairs, ongoingPairs, uncompletedListings, activeTab, q]);
+  }, [listings, finished, ongoing, closing, uncompletedListings, activeTab, q]);
 
   const singleItems = useMemo(
     () => displayItems.filter((i): i is { kind: "single"; listing: Listing } => i.kind === "single").map((i) => i.listing),
     [displayItems],
   );
-  const pairItems = useMemo(
-    () =>
-      displayItems
-        .filter((i): i is { kind: "pair"; pair: CompletedSwapPair } => i.kind === "pair")
-        .map((i) => i.pair),
+  const tradeItems = useMemo(
+    () => displayItems.filter((i): i is { kind: "trade"; trade: SwapTrade } => i.kind === "trade").map((i) => i.trade),
     [displayItems],
   );
 
@@ -359,13 +374,14 @@ export function ListingsPage() {
     { value: "approved" as const, label: "Yayında", count: approvedCount },
     { value: "expiring" as const, label: "Yakında dolacak", count: expiringCount },
     { value: "expired" as const, label: "Süresi dolan", count: expiredCount },
-    { value: "completed" as const, label: "Takaslananlar", count: finishedPairs.length },
-    { value: "ongoing" as const, label: "Devam eden takaslar", count: ongoingPairs.length },
+    { value: "completed" as const, label: "Takaslananlar", count: finished.length },
+    { value: "ongoing" as const, label: "Devam eden takaslar", count: ongoing.length },
+    { value: "closing" as const, label: "Süresi bitecek teklifler", count: closing.length },
     { value: "revision_requested" as const, label: "Revizyon", count: revisionCount },
     { value: "rejected" as const, label: "Reddedilen", count: rejectedCount },
   ];
 
-  const isPairTab = activeTab === "completed" || activeTab === "ongoing";
+  const isTradeTab = activeTab === "completed" || activeTab === "ongoing" || activeTab === "closing";
   const emptyText: Record<Tab, string> = {
     all: "Henüz ilan yok",
     pending: "Onay bekleyen ilan yok",
@@ -374,6 +390,7 @@ export function ListingsPage() {
     expired: "Süresi dolan ilan yok",
     completed: "Tamamlanan takas yok",
     ongoing: "Devam eden takas yok",
+    closing: "24 saat içinde süresi bitecek teklif yok",
     revision_requested: "Düzenleme istenen ilan yok",
     rejected: "Reddedilen ilan yok",
   };
@@ -388,7 +405,7 @@ export function ListingsPage() {
         <SearchField
           value={q}
           onChange={setQ}
-          placeholder={isPairTab ? "Ürün, sahip, şehir veya kategori ara" : "Başlık, sahip, kategori veya şehir ara"}
+          placeholder={isTradeTab ? "Ürün, sahip, şehir veya kategori ara" : "Başlık, sahip, kategori veya şehir ara"}
         />
 
         {/* Toplu işlem çubuğu */}
@@ -604,22 +621,23 @@ export function ListingsPage() {
         ) : null}
 
         {/* TAKAS ÇİFTLERİ */}
-        {pairItems.length > 0 ? (
+        {tradeItems.length > 0 ? (
           <section className="space-y-2">
+            {activeTab === "completed" && unrecorded > 0 ? (
+              <p className="px-1 text-xs text-muted">
+                {recorded} takas iki tarafın onayıyla tamamlandı. {unrecorded} ilan takaslandı görünüyor ama teklif kaydı yok.
+              </p>
+            ) : null}
             {activeTab === "all" ? (
               <h2 className="px-1 pt-2 text-sm font-semibold text-ink">Tamamlanan takaslar</h2>
             ) : null}
-            <ul className="grid gap-3 lg:grid-cols-2">
-              {pairItems.map((pair) => (
-                <SwapPairCard key={pair.id} pair={pair} onOpen={openPreview} />
-              ))}
-            </ul>
+            <SwapTradeList trades={tradeItems} onOpen={openPreview} />
           </section>
         ) : null}
 
         {displayItems.length > 0 ? (
           <p className="px-1 text-xs text-muted">
-            {isPairTab ? `${pairItems.length} takas` : `${displayItems.length} kayıt`} gösteriliyor
+            {activeTab === "ongoing" ? `${tradeItems.length} takas` : `${displayItems.length} kayıt`} gösteriliyor
           </p>
         ) : null}
       </div>
@@ -991,45 +1009,5 @@ function ListingActions({
         {busy ? "Yayına alınıyor…" : "Tekrar yayına al"}
       </Button>
     </div>
-  );
-}
-
-function SwapPairCard({ pair, onOpen }: { pair: CompletedSwapPair; onOpen: (l: Listing) => void }) {
-  const accepted = pair.status === "accepted";
-  const Side = ({ l }: { l: Listing }) => (
-    <button
-      type="button"
-      onClick={() => onOpen(l)}
-      className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-shell/70"
-    >
-      <ListingThumb listing={l} className="size-12" />
-      <span className="min-w-0">
-        <span className="block truncate text-sm font-medium text-ink">{l.title}</span>
-        <span className="block truncate text-xs text-muted">{l.ownerName}</span>
-      </span>
-    </button>
-  );
-  return (
-    <li className="rounded-2xl border border-line bg-card p-3">
-      <div className="mb-2 flex items-center justify-between gap-2 px-1.5">
-        <Badge tone={accepted ? "warn" : "info"} dot>
-          {accepted ? "Takas devam ediyor" : "Takas tamamlandı"}
-        </Badge>
-        <span className="text-xs text-muted">
-          {pair.acceptedAt ? `${elapsed(pair.acceptedAt)} önce kabul edildi` : pair.date}
-        </span>
-      </div>
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
-        <Side l={pair.itemA} />
-        <span className="grid size-7 shrink-0 place-items-center self-center rounded-full bg-shell text-forest">
-          <ArrowLeftRight className="size-3.5 rotate-90 sm:rotate-0" />
-        </span>
-        {pair.itemB ? (
-          <Side l={pair.itemB} />
-        ) : (
-          <p className="flex-1 p-1.5 text-xs text-muted">Karşı ilanın kaydı bulunamadı</p>
-        )}
-      </div>
-    </li>
   );
 }

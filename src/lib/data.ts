@@ -47,20 +47,10 @@ export type Listing = {
   /** Yayın süresinin bittiği tarih */
   expiresAt?: string;
   adminNote?: string;
+  /** Son inceleme (düzenleme isteği) zamanı, ISO */
+  reviewedAt?: string;
   images: string[];
   rejectReason?: string;
-};
-
-export type CompletedSwapPair = {
-  id: string;
-  offerId?: string;
-  itemA: Listing;
-  /** Karşı ilanın kaydı bulunamadıysa null */
-  itemB: Listing | null;
-  date: string;
-  /** Devam eden takasta kabul zamanı (ms) */
-  acceptedAt?: number;
-  status?: "accepted" | "completed";
 };
 
 export type Report = {

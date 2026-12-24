@@ -1,5 +1,5 @@
 import { Check, Copy, Search, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -26,8 +26,20 @@ export function FilterTabs<T extends string>({
   onChange: (v: T) => void;
   ariaLabel: string;
 }) {
+  // Bağlantıyla açılan sekme şeridin dışında kalmasın
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scroller.current;
+    const tab = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!box || !tab) return;
+    const b = box.getBoundingClientRect();
+    const t = tab.getBoundingClientRect();
+    if (t.left < b.left) box.scrollLeft -= b.left - t.left + 16;
+    else if (t.right > b.right) box.scrollLeft += t.right - b.right + 16;
+  }, [value]);
+
   return (
-    <div className="-mx-3 overflow-x-auto no-scrollbar px-3 sm:mx-0 sm:px-0">
+    <div ref={scroller} className="-mx-3 overflow-x-auto no-scrollbar px-3 sm:mx-0 sm:px-0">
       <div role="tablist" aria-label={ariaLabel} className="flex min-w-max gap-1 border-b border-line">
         {items.map((t) => {
           const active = t.value === value;

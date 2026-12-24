@@ -16,7 +16,7 @@ export function OfferPanel() {
   const weekly = useMemo(() => weeklyOffers(offers, WEEKS), [offers]);
 
   const rows = [
-    { label: "Kabul edildi", value: funnel.accepted, note: `${funnel.completed} takas tamamlandı` },
+    { label: "Kabul edildi", value: funnel.accepted, note: `${funnel.completed} tanesi tamamlandı` },
     { label: "Reddedildi", value: funnel.rejected },
     { label: "Süresi doldu ya da iptal edildi", value: funnel.unanswered },
     { label: "Yanıt bekliyor", value: funnel.waiting },

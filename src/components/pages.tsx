@@ -28,6 +28,7 @@ import type { SuggestionStatus } from "@/lib/data";
 import { isOnAir } from "@/lib/listing-expiry";
 import { matchesSearch } from "@/lib/search";
 import { useAdminStore } from "@/lib/store";
+import { splitTrades } from "@/lib/swap-trades";
 import { AdminShell, Panel, StatusChip } from "./admin-shell";
 import { TopicCityPanel } from "./topic-city-panel";
 import { OfferPanel } from "./offer-panel";
@@ -385,6 +386,8 @@ export function AnalyticsPage() {
   const users = useAdminStore((s) => s.users);
   const reports = useAdminStore((s) => s.reports);
   const swapStats = useAdminStore((s) => s.swapStats);
+  const swapTrades = useAdminStore((s) => s.swapTrades);
+  const { ongoing, recorded } = useMemo(() => splitTrades(swapTrades), [swapTrades]);
 
   useEffect(() => {
     fetchDashboardData();
@@ -449,7 +452,7 @@ export function AnalyticsPage() {
           <Panel title="Takas Teklifleri">
             <p className="text-4xl font-extrabold tabular-nums text-forest mt-1">{swapStats.totalOffers}</p>
             <p className="text-xs text-muted mt-1">
-              {swapStats.completedOffers} tamamlanan · {swapStats.acceptedOffers} devam eden takas
+              {recorded} tamamlanan · {ongoing.length} devam eden takas
             </p>
           </Panel>
           <Panel title="Bildirim & Şikayet">

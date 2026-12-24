@@ -2,7 +2,6 @@ import { notifyIndexNow, toListingNo } from "./indexnow";
 import { create } from "zustand";
 import { logAdminAction } from "./audit";
 import type {
-  CompletedSwapPair,
   Listing,
   ListingStatus,
   Report,
@@ -13,6 +12,7 @@ import type {
 } from "./data";
 import { LISTINGS, REPORTS, resolveAvatar, SUGGESTIONS, USERS } from "./data";
 import { supabase } from "./supabase";
+import { buildTrades, type SwapTrade } from "./swap-trades";
 import { sendListingNotificationPush } from "./fcm";
 
 export interface OfferSummary {
@@ -23,10 +23,6 @@ export interface OfferSummary {
 export interface SwapOfferStats {
   totalOffers: number;
   pendingOffers: number;
-  acceptedOffers: number;
-  rejectedOffers: number;
-  /** İki tarafın da onayıyla biten takaslar */
-  completedOffers: number;
 }
 
 /**
@@ -78,7 +74,8 @@ interface AdminStore {
   reports: Report[];
   suggestions: Suggestion[];
   swapStats: SwapOfferStats;
-  completedSwapPairs: CompletedSwapPair[];
+  /** Bekleyen teklifler, süren ve biten takaslar */
+  swapTrades: SwapTrade[];
   /** Teklif tarihleri ve durumları (analitik için) */
   offers: OfferSummary[];
   isLoading: boolean;
@@ -156,11 +153,8 @@ const EMPTY_DATA = {
   swapStats: {
     totalOffers: 0,
     pendingOffers: 0,
-    acceptedOffers: 0,
-    rejectedOffers: 0,
-    completedOffers: 0,
   },
-  completedSwapPairs: [] as CompletedSwapPair[],
+  swapTrades: [] as SwapTrade[],
   offers: [] as OfferSummary[],
   isLoading: false,
   loadedAt: null,
@@ -334,7 +328,9 @@ export const useAdminStore = create<AdminStore>((set, get) => ({
 
       set((s) => ({
         listings: s.listings.map((l) =>
-          l.id === id ? { ...l, status: "revision_requested", adminNote: note } : l
+          l.id === id
+            ? { ...l, status: "revision_requested", adminNote: note, reviewedAt: new Date().toISOString() }
+            : l
         ),
       }));
 
@@ -717,6 +713,7 @@ async function loadDashboard(): Promise<void> {
             createdAt: l.created_at || dt.toISOString(),
             expiresAt: l.expires_at || undefined,
             adminNote: l.admin_note || undefined,
+            reviewedAt: l.reviewed_at || undefined,
             images: imagesList,
           };
       };
@@ -726,9 +723,6 @@ async function loadDashboard(): Promise<void> {
       const swapStats: SwapOfferStats = {
         totalOffers: rawOffers.length,
         pendingOffers: rawOffers.filter((o) => o.status === "pending").length,
-        acceptedOffers: rawOffers.filter((o) => o.status === "accepted").length,
-        rejectedOffers: rawOffers.filter((o) => o.status === "rejected").length,
-        completedOffers: rawOffers.filter((o) => o.status === "completed").length,
       };
 
       // Şikayetler ve Öneriler tablosunu çek (Supabase public.reports)
@@ -842,49 +836,14 @@ async function loadDashboard(): Promise<void> {
         }
       });
 
-      // Takaslanan İlanları Birleştir (Unified Swap Pairs)
-      const completedListings = listingsList.filter(
-        (l) => l.status === "completed" || l.status === "takaslandi"
-      );
-      // Takas geçmişinde kaldırılmış ilanlar da görünsün diye çiftler tüm kayıtlardan aranır
+      // Takaslar: kaldırılmış ilanlar da geçmişte görünsün diye tüm kayıtlardan aranır
       const rawById = new Map(rawListings.map((l) => [l.id, l]));
-      const usedListingIds = new Set<string>();
-      const completedPairs: CompletedSwapPair[] = [];
-
-      // A. Gerçek tekliflerden eşleştir (tamamlananlar önce, en yeni üstte)
-      const offerTime = (o: any) => Date.parse(o.responded_at || o.updated_at || o.created_at) || 0;
-      const tradeOffers = rawOffers
-        .filter((o) => o.status === "completed" || o.status === "accepted")
-        .sort((a, b) =>
-          a.status === b.status ? offerTime(b) - offerTime(a) : a.status === "completed" ? -1 : 1,
-        );
-      for (const off of tradeOffers) {
-        const found = [off.sender_listing_id || off.offered_listing_id, off.receiver_listing_id || off.target_listing_id]
-          .map((id) => rawById.get(id))
-          .filter(Boolean)
-          .map(toListing);
-        if (found.length === 0 || found.some((l) => usedListingIds.has(l.id))) continue;
-        for (const l of found) usedListingIds.add(l.id);
-        const time = offerTime(off);
-        const dt = new Date(time);
-        completedPairs.push({
-          id: off.id,
-          offerId: off.id,
-          itemA: found[0],
-          itemB: found[1] ?? null,
-          date: time
-            ? `${dt.toLocaleDateString("tr-TR")} ${dt.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}`
-            : "—",
-          acceptedAt: off.status === "accepted" && time ? time : undefined,
-          status: off.status === "completed" ? "completed" : "accepted",
-        });
-      }
-
-      // B. Teklif kaydı bulunmayan takaslanmış ilanlar tek başına gösterilir; rastgele eşleştirilmez
-      for (const l of completedListings) {
-        if (usedListingIds.has(l.id)) continue;
-        completedPairs.push({ id: `tek_${l.id}`, itemA: l, itemB: null, date: l.created, status: "completed" });
-      }
+      const swapTrades = buildTrades(
+        rawOffers,
+        listingsList.filter((l) => l.status === "completed" || l.status === "takaslandi"),
+        (id) => (rawById.has(id) ? toListing(rawById.get(id)) : undefined),
+        (userId) => userMap.get(userId)?.name ?? "Kullanıcı",
+      );
 
       if (session !== sessionNo) return;
       set({
@@ -893,7 +852,7 @@ async function loadDashboard(): Promise<void> {
         reports: reportsList,
         suggestions: suggestionsList,
         swapStats,
-        completedSwapPairs: completedPairs,
+        swapTrades,
         offers: rawOffers.map((o) => ({ createdAt: o.created_at, status: String(o.status ?? "") })),
         isLoading: false,
         loadedAt: Date.now(),
