@@ -189,17 +189,37 @@ export async function deleteBanner(id: string, imageUrl?: string): Promise<void>
   }
 }
 
-export async function toggleBannerActive(id: string, isActive: boolean): Promise<void> {
-  const { error } = await supabase
+/** Yayına alır ya da yayından kaldırır; yayına alırken sıradaki yeri de aynı istekte yazılır */
+export async function setBannerActive(id: string, isActive: boolean, displayOrder: number): Promise<void> {
+  const { data, error } = await supabase
     .from("banners")
-    .update({ is_active: isActive })
-    .eq("id", id);
+    .update({ is_active: isActive, display_order: displayOrder })
+    .eq("id", id)
+    .select("id");
 
   if (error) {
-    console.error("toggleBannerActive error:", error);
+    console.error("setBannerActive error:", error);
     throw error;
   }
+  if (!data?.length) throw new Error("Banner bulunamadı ya da yetkin yok.");
   void logAdminAction("banner_toggled", "banner", id, { is_active: isActive });
+}
+
+/** Yalnızca sırası değişen bannerları yazar */
+export async function saveBannerOrder(changes: { id: string; display_order: number }[]): Promise<void> {
+  if (changes.length === 0) return;
+  const results = await Promise.all(
+    changes.map((c) =>
+      supabase.from("banners").update({ display_order: c.display_order }).eq("id", c.id).select("id"),
+    ),
+  );
+  for (const { data, error } of results) {
+    if (error) {
+      console.error("saveBannerOrder error:", error);
+      throw error;
+    }
+    if (!data?.length) throw new Error("Banner bulunamadı ya da yetkin yok.");
+  }
 }
 
 /**

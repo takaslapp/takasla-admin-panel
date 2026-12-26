@@ -1,814 +1,651 @@
-import { useState, useEffect, useMemo, useRef } from "react";
-import { toast } from "sonner";
 import {
-  Compass,
-  User,
-  PlusCircle,
-  MessageSquare,
-  Package,
-  ExternalLink,
-  EyeOff,
+  AlertTriangle,
+  GripVertical,
+  ImageIcon,
+  Loader2,
+  Pause,
+  Pencil,
+  Play,
   Plus,
   RefreshCw,
   Trash2,
-  Edit2,
-  UploadCloud,
-  CheckCircle2,
-  ImageIcon,
-  Sparkles,
-  ArrowUp,
-  ArrowDown,
-  Layers,
-  Link as LinkIcon,
-  X,
-  Check,
 } from "lucide-react";
-import { AdminShell, Panel } from "@/components/admin-shell";
-import { Button } from "@/components/ui/button";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
-  Banner,
-  BannerTargetType,
+  type Banner,
   TARGET_TYPE_LABELS,
-  fetchAllBanners,
-  createBanner,
-  updateBanner,
   deleteBanner,
-  deleteBannerImageByUrl,
-  toggleBannerActive,
-  uploadBannerImage,
+  fetchAllBanners,
+  saveBannerOrder,
+  setBannerActive,
 } from "@/lib/banners";
+import { useAdminStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
+import { AdminShell } from "./admin-shell";
+import { BannerFormSheet } from "./banner-form-sheet";
+import { BannerTargetIcon } from "./banner-target-icon";
+import { Button } from "./ui/button";
+import { Callout, EmptyState, FilterTabs } from "./ui/kit";
+import { Sheet } from "./ui/sheet";
+
+type Tab = "live" | "passive";
+
+const SLIDE_MS = 6000;
+
+/** Uygulamadaki sıra: önce sıra numarası, eşitse yeni eklenen önde */
+const byOrder = (a: Banner, b: Banner) =>
+  a.display_order - b.display_order || b.created_at.localeCompare(a.created_at);
+
+const nameOf = (b: Banner) => b.title.trim() || "Başlıksız banner";
+
+const addedOn = (b: Banner) =>
+  new Date(b.created_at).toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" });
 
 export function BannersPage() {
-  const [banners, setBanners] = useState<Banner[]>([]);
+  const [banners, setBannersState] = useState<Banner[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("live");
+  const [form, setForm] = useState<{ banner: Banner | null } | null>(null);
+  const [toDelete, setToDelete] = useState<Banner | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  // Modal State
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingBanner, setEditingBanner] = useState<Banner | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  // Art arda yapılan işlemler hep son hâl üzerinden hesaplanır ve sırayla yazılır
+  const current = useRef<Banner[]>([]);
+  const queue = useRef<Promise<void>>(Promise.resolve());
 
-  // Form State
-  const [title, setTitle] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
-  const [targetType, setTargetType] = useState<BannerTargetType>("explore");
-  const [targetValue, setTargetValue] = useState("");
-  const [displayOrder, setDisplayOrder] = useState(1);
-  const [isActive, setIsActive] = useState(true);
-
-  // Upload State
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string>("");
-  const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number } | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Silme Onay Modalı
-  const [deleteTarget, setDeleteTarget] = useState<Banner | null>(null);
-
-  const loadData = async (silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const data = await fetchAllBanners();
-      setBanners(data);
-    } catch (err: any) {
-      toast.error("Bannerlar yüklenirken hata oluştu: " + (err?.message || "Bilinmeyen hata"));
-    } finally {
-      setLoading(false);
-      setIsRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
+  const setBanners = useCallback((next: Banner[]) => {
+    current.current = next;
+    setBannersState(next);
   }, []);
 
-  const openCreateModal = () => {
-    setEditingBanner(null);
-    setTitle("");
-    setImageUrl("");
-    setTargetType("explore");
-    setTargetValue("");
-    setDisplayOrder(banners.length + 1);
-    setIsActive(true);
-    setUploadFile(null);
-    setImagePreview("");
-    setImageDimensions(null);
-    setModalOpen(true);
-  };
-
-  const openEditModal = (banner: Banner) => {
-    setEditingBanner(banner);
-    setTitle(banner.title);
-    setImageUrl(banner.image_url);
-    setTargetType(banner.target_type);
-    setTargetValue(banner.target_value || "");
-    setDisplayOrder(banner.display_order);
-    setIsActive(banner.is_active);
-    setUploadFile(null);
-    setImagePreview(banner.image_url);
-    setImageDimensions(null);
-    setModalOpen(true);
-  };
-
-  const handleFileSelect = (file: File) => {
-    if (!file.type.startsWith("image/")) {
-      toast.error("Lütfen geçerli bir görsel dosyası seçin (PNG, JPG, WebP).");
-      return;
-    }
-
-    setUploadFile(file);
-    const objectUrl = URL.createObjectURL(file);
-    setImagePreview(objectUrl);
-
-    // Boyutları kontrol et
-    const img = new Image();
-    img.onload = () => {
-      setImageDimensions({ width: img.naturalWidth, height: img.naturalHeight });
-    };
-    img.src = objectUrl;
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!imagePreview && !imageUrl) {
-      toast.error("Lütfen 1200x400 boyutunda bir banner görseli yükleyin veya URL girin.");
-      return;
-    }
-
-    if (TARGET_TYPE_LABELS[targetType]?.requiresValue && !targetValue.trim()) {
-      toast.error("Seçtiğiniz hedef türü için hedef değer (Link veya İlan ID) zorunludur.");
-      return;
-    }
-
-    setSubmitting(true);
-    let newlyUploadedUrl: string | null = null;
+  const load = useCallback(async () => {
+    setLoading(true);
     try {
-      let finalImageUrl = imageUrl;
-
-      // Eğer yeni bir dosya seçildiyse Cloudflare R2'ye yükle
-      if (uploadFile) {
-        setIsUploading(true);
-        toast.info("Görsel Cloudflare R2'ye yükleniyor...");
-        const result = await uploadBannerImage(uploadFile);
-        finalImageUrl = result.url;
-        newlyUploadedUrl = result.url;
-        setIsUploading(false);
-      }
-
-      if (editingBanner) {
-        const oldImageUrl = editingBanner.image_url;
-        await updateBanner(editingBanner.id, {
-          title: title.trim(),
-          image_url: finalImageUrl,
-          target_type: targetType,
-          target_value: targetValue.trim() || null,
-          display_order: Number(displayOrder) || 0,
-          is_active: isActive,
-        });
-
-        // 🛡️ REPLACEMENT CLEANUP: Update başarılı olduktan SONRA eski görsel R2 veya storage ise sil
-        if (uploadFile && oldImageUrl && oldImageUrl !== finalImageUrl) {
-          deleteBannerImageByUrl(oldImageUrl).catch((e) =>
-            console.warn("Eski banner görseli temizlenirken hata:", e)
-          );
-        }
-
-        toast.success("Banner başarıyla güncellendi.");
-      } else {
-        await createBanner({
-          title: title.trim(),
-          image_url: finalImageUrl,
-          target_type: targetType,
-          target_value: targetValue.trim() || null,
-          display_order: Number(displayOrder) || 0,
-          is_active: isActive,
-        });
-        toast.success("Yeni banner başarıyla oluşturuldu.");
-      }
-
-      setModalOpen(false);
-      await loadData(true);
-    } catch (err: any) {
-      // 🛡️ ORPHAN CLEANUP: Eğer yeni bir görsel R2'ye yüklendikten sonra DB insert/update patlarsa,
-      // yetim kalmaması için yeni yüklenen R2 görselini güvenle temizle
-      if (newlyUploadedUrl) {
-        deleteBannerImageByUrl(newlyUploadedUrl).catch((e) =>
-          console.warn("Orphan banner görseli temizlenirken hata:", e)
-        );
-      }
-      toast.error("İşlem başarısız: " + (err?.message || "Bilinmeyen hata"));
+      await queue.current;
+      setBanners(await fetchAllBanners());
+      setLoaded(true);
+      setError(null);
+    } catch (e) {
+      setError((e as Error)?.message || "Bilinmeyen hata");
     } finally {
-      setSubmitting(false);
-      setIsUploading(false);
+      setLoading(false);
     }
+  }, [setBanners]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const live = useMemo(() => banners.filter((b) => b.is_active).sort(byOrder), [banners]);
+  const passive = useMemo(
+    () => banners.filter((b) => !b.is_active).sort((a, b) => b.created_at.localeCompare(a.created_at)),
+    [banners],
+  );
+  const nextOrder = live.reduce((max, b) => Math.max(max, b.display_order), 0) + 1;
+
+  /** Ekranı hemen günceller, yazma başarısız olursa sunucudaki gerçek hâli geri yükler */
+  const write = (next: Banner[], save: () => Promise<void>, onDone?: () => void) => {
+    setBanners(next);
+    queue.current = queue.current.then(save).then(onDone, (e) => {
+      toast.error(`Kaydedilemedi: ${(e as Error)?.message || "Bilinmeyen hata"}`);
+      // Kuyruk bittikten sonra yüklesin diye beklenmez
+      void load();
+    });
   };
 
-  const handleToggleActive = async (banner: Banner) => {
-    const nextState = !banner.is_active;
-    // İyimser UI
-    setBanners((prev) =>
-      prev.map((b) => (b.id === banner.id ? { ...b, is_active: nextState } : b))
+  const setActive = (banner: Banner, active: boolean, order?: number) => {
+    const all = current.current;
+    const last = all.reduce((max, b) => (b.is_active ? Math.max(max, b.display_order) : max), 0) + 1;
+    const display_order = order ?? (active ? last : banner.display_order);
+    write(
+      all.map((b) => (b.id === banner.id ? { ...b, is_active: active, display_order } : b)),
+      () => setBannerActive(banner.id, active, display_order),
+      () =>
+        toast.success(active ? "Banner yayında." : "Banner yayından kaldırıldı.", {
+          action:
+            order === undefined
+              ? { label: "Geri al", onClick: () => setActive(banner, !active, banner.display_order) }
+              : undefined,
+        }),
     );
-    try {
-      await toggleBannerActive(banner.id, nextState);
-      toast.success(nextState ? "Banner yayına alındı." : "Banner yayından kaldırıldı.");
-    } catch (_err: any) {
-      toast.error("Durum güncellenirken hata oluştu.");
-      loadData(true);
-    }
   };
 
-  const handleDelete = async () => {
-    if (!deleteTarget) return;
+  const reorder = (ids: string[]) => {
+    const position = new Map(ids.map((id, i) => [id, i + 1]));
+    const changes = current.current
+      .filter((b) => position.has(b.id) && position.get(b.id) !== b.display_order)
+      .map((b) => ({ id: b.id, display_order: position.get(b.id)! }));
+    if (changes.length === 0) return;
+    write(
+      current.current.map((b) => ({ ...b, display_order: position.get(b.id) ?? b.display_order })),
+      () => saveBannerOrder(changes),
+      () => toast.success("Sıra kaydedildi.", { id: "banner-order" }),
+    );
+  };
+
+  const handleSaved = (saved: Banner) => {
+    const all = current.current;
+    const isNew = !all.some((b) => b.id === saved.id);
+    setBanners(isNew ? [...all, saved] : all.map((b) => (b.id === saved.id ? saved : b)));
+    setTab(saved.is_active ? "live" : "passive");
+    setForm(null);
+    toast.success(isNew ? (saved.is_active ? "Banner yayında." : "Banner pasif olarak kaydedildi.") : "Banner kaydedildi.");
+  };
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
     try {
-      await deleteBanner(deleteTarget.id, deleteTarget.image_url);
-      setBanners((prev) => prev.filter((b) => b.id !== deleteTarget.id));
+      await queue.current;
+      await deleteBanner(toDelete.id, toDelete.image_url);
+      setBanners(current.current.filter((b) => b.id !== toDelete.id));
       toast.success("Banner silindi.");
-      setDeleteTarget(null);
-    } catch (err: any) {
-      toast.error("Banner silinemedi: " + (err?.message || "Bilinmeyen hata"));
+      setToDelete(null);
+    } catch (e) {
+      toast.error(`Silinemedi: ${(e as Error)?.message || "Bilinmeyen hata"}`);
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const handleOrderChange = async (banner: Banner, direction: "up" | "down") => {
-    const currentIndex = banners.findIndex((b) => b.id === banner.id);
-    if (currentIndex === -1) return;
-    const targetIndex = direction === "up" ? currentIndex - 1 : currentIndex + 1;
-    if (targetIndex < 0 || targetIndex >= banners.length) return;
-
-    const targetBanner = banners[targetIndex];
-    const newOrderCurrent = targetBanner.display_order;
-    const newOrderTarget = banner.display_order === targetBanner.display_order
-      ? direction === "up" ? banner.display_order - 1 : banner.display_order + 1
-      : banner.display_order;
-
-    try {
-      await updateBanner(banner.id, { display_order: newOrderCurrent });
-      await updateBanner(targetBanner.id, { display_order: newOrderTarget });
-      await loadData(true);
-      toast.success("Banner sırası güncellendi.");
-    } catch (_err) {
-      toast.error("Sıra güncellenemedi.");
-    }
-  };
-
-  // İstatistikler
-  const activeCount = useMemo(() => banners.filter((b) => b.is_active).length, [banners]);
-  const passiveCount = useMemo(() => banners.length - activeCount, [banners, activeCount]);
-
-  const renderTargetIcon = (type: BannerTargetType) => {
-    switch (type) {
-      case "explore":
-        return <Compass className="size-3.5 text-blue-500" />;
-      case "profile":
-        return <User className="size-3.5 text-purple-500" />;
-      case "create_listing":
-        return <PlusCircle className="size-3.5 text-lime-600" />;
-      case "messages":
-        return <MessageSquare className="size-3.5 text-emerald-500" />;
-      case "listing_detail":
-        return <Package className="size-3.5 text-amber-500" />;
-      case "external_url":
-        return <ExternalLink className="size-3.5 text-cyan-500" />;
-      case "none":
-      default:
-        return <EyeOff className="size-3.5 text-zinc-400" />;
-    }
-  };
+  const openNew = () => setForm({ banner: null });
 
   return (
     <AdminShell
-      kicker="Mobil Uygulama Yönetimi"
-      title="Banner Yönetimi"
+      kicker="Uygulama ana sayfası"
+      title="Bannerlar"
       actions={
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setIsRefreshing(true);
-              loadData();
-            }}
-            disabled={isRefreshing || loading}
-            className="gap-1.5"
-          >
-            <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
-            Yenile
+          <Button variant="secondary" size="md" onClick={() => void load()} disabled={loading} aria-label="Yenile">
+            <RefreshCw className={cn("size-4", loading && "animate-spin")} />
           </Button>
-          <Button
-            onClick={openCreateModal}
-            size="sm"
-            className="gap-1.5 bg-[#84CC16] hover:bg-[#72b013] text-black font-semibold shadow-sm"
-          >
-            <Plus className="size-4" />
-            Yeni Banner Ekle
+          <Button variant="primary" size="md" onClick={openNew} disabled={!loaded}>
+            <Plus className="size-4" /> Yeni banner
           </Button>
         </div>
       }
     >
-      <div className="grid gap-6">
-        {/* Üst Bilgi & Metrik Kartları */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-2xl bg-card p-4 sm:p-5 ring-1 ring-line/50 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-xs sm:text-sm font-medium text-muted">Toplam Banner</span>
-              <Layers className="size-4 text-muted" />
-            </div>
-            <p className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-ink">{banners.length}</p>
-            <span className="text-xs text-muted">Uygulamada kayıtlı görsel sayısı</span>
-          </div>
+      <div className="space-y-5">
+        {error ? (
+          <Callout tone="bad" icon={AlertTriangle}>
+            <p>Bannerlar yüklenemedi: {error}</p>
+            <button type="button" onClick={() => void load()} className="mt-1 font-semibold underline underline-offset-2">
+              Tekrar dene
+            </button>
+          </Callout>
+        ) : null}
 
-          <div className="rounded-2xl bg-card p-4 sm:p-5 ring-1 ring-line/50 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-xs sm:text-sm font-medium text-muted">Yayında (Aktif)</span>
-              <CheckCircle2 className="size-4 text-[#84CC16]" />
-            </div>
-            <p className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-[#84CC16]">{activeCount}</p>
-            <span className="text-xs text-muted">Anasayfada carousel'de dönen</span>
-          </div>
+        {!loaded ? (
+          loading ? (
+            <ListSkeleton />
+          ) : null
+        ) : (
+          <>
+            <FilterTabs<Tab>
+              ariaLabel="Banner durumu"
+              value={tab}
+              onChange={setTab}
+              items={[
+                { value: "live", label: "Yayında", count: live.length },
+                { value: "passive", label: "Pasif", count: passive.length },
+              ]}
+            />
 
-          <div className="rounded-2xl bg-card p-4 sm:p-5 ring-1 ring-line/50 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-xs sm:text-sm font-medium text-muted">Yayında Olmayan</span>
-              <EyeOff className="size-4 text-zinc-400" />
-            </div>
-            <p className="mt-2 text-2xl sm:text-3xl font-bold tracking-tight text-zinc-400">{passiveCount}</p>
-            <span className="text-xs text-muted">Taslak veya durdurulmuş</span>
-          </div>
-
-          <div className="rounded-2xl bg-gradient-to-br from-lime-500/10 via-card to-card p-4 sm:p-5 ring-1 ring-[#84CC16]/30 shadow-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-xs sm:text-sm font-medium text-[#84CC16]">Görsel Standardı</span>
-              <Sparkles className="size-4 text-[#84CC16]" />
-            </div>
-            <p className="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-ink">1200 × 400 px</p>
-            <span className="text-xs text-muted">3:1 en boy oranı (Retina HD)</span>
-          </div>
-        </div>
-
-        {/* Banner Listesi */}
-        <Panel
-          title="Anasayfa Bannerları"
-          subtitle="Kullanıcılar uygulamayı açtığında tepe kısmında 6 saniyede bir otomatik kayan promosyon kartları."
-        >
-          {loading ? (
-            <div className="py-16 text-center">
-              <RefreshCw className="size-8 animate-spin mx-auto text-[#84CC16]" />
-              <p className="mt-3 text-sm text-muted">Bannerlar yükleniyor...</p>
-            </div>
-          ) : banners.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-line p-8 sm:p-12 text-center">
-              <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-shell text-muted">
-                <ImageIcon className="size-6" />
+            {tab === "live" ? (
+              live.length === 0 ? (
+                <div className="rounded-2xl bg-card">
+                  <EmptyState
+                    icon={ImageIcon}
+                    title="Uygulamada şu an banner yok"
+                    hint={
+                      passive.length > 0
+                        ? "Pasif bannerlardan birini yayına alabilir ya da yeni bir tane ekleyebilirsin."
+                        : "İlk bannerı eklediğinde uygulamanın ana sayfasında görünür."
+                    }
+                    action={
+                      passive.length > 0 ? (
+                        <Button variant="secondary" size="md" onClick={() => setTab("passive")}>
+                          Pasif bannerlara bak
+                        </Button>
+                      ) : (
+                        <Button variant="primary" size="md" onClick={openNew}>
+                          Yeni banner
+                        </Button>
+                      )
+                    }
+                  />
+                </div>
+              ) : (
+                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
+                  <AppPreview banners={live} />
+                  <LiveList
+                    banners={live}
+                    onReorder={reorder}
+                    onEdit={(banner) => setForm({ banner })}
+                    onUnpublish={(b) => setActive(b, false)}
+                    onDelete={setToDelete}
+                  />
+                </div>
+              )
+            ) : passive.length === 0 ? (
+              <div className="rounded-2xl bg-card">
+                <EmptyState
+                  icon={ImageIcon}
+                  title="Pasif banner yok"
+                  hint="Yayından kaldırdığın bannerlar burada durur, istediğinde yeniden yayına alırsın."
+                />
               </div>
-              <h3 className="mt-3 text-sm font-semibold text-ink">Henüz banner eklenmemiş</h3>
-              <p className="mt-1 text-xs sm:text-sm text-muted max-w-sm mx-auto">
-                Admin panelden 1200x400 boyutunda banner yükleyerek Keşfet, Profil veya istediğiniz sayfaya yönlendirme yapabilirsiniz.
-              </p>
-              <Button
-                onClick={openCreateModal}
-                size="sm"
-                className="mt-4 gap-1.5 bg-[#84CC16] hover:bg-[#72b013] text-black font-semibold"
-              >
-                <Plus className="size-4" />
-                İlk Bannerı Ekle
-              </Button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {banners.map((banner, index) => {
-                const targetConfig = TARGET_TYPE_LABELS[banner.target_type] || TARGET_TYPE_LABELS.none;
-                return (
-                  <div
-                    key={banner.id}
-                    className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl bg-shell/40 ring-1 transition-all hover:shadow-md ${
-                      banner.is_active ? "ring-line/70" : "ring-line/30 opacity-70 dark:opacity-80"
-                    }`}
-                  >
-                    <div>
-                      {/* 1200x400 Orantılı Görsel Önizleme (3:1) */}
-                      <div className="relative aspect-[3/1] w-full overflow-hidden bg-zinc-900">
-                        <img
-                          src={banner.image_url}
-                          alt={banner.title || "Banner"}
-                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-102"
-                          loading="lazy"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />
-
-                        {/* Sıra & Durum Rozetleri */}
-                        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                          <span className="flex items-center gap-1 rounded-full bg-black/70 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-semibold text-white ring-1 ring-white/20">
-                            #{banner.display_order}
-                          </span>
-                          <span
-                            className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-md ${
-                              banner.is_active
-                                ? "bg-emerald-500/90 text-white shadow-sm dark:bg-emerald-700/90"
-                                : "bg-zinc-700/80 text-zinc-300"
-                            }`}
-                          >
-                            <span className={`size-1.5 rounded-full ${banner.is_active ? "bg-white animate-pulse" : "bg-zinc-400"}`} />
-                            {banner.is_active ? "Yayında" : "Pasif"}
-                          </span>
-                        </div>
-
-                        {/* Sıralama Okları */}
-                        <div className="absolute top-2.5 right-2.5 flex items-center gap-1 bg-black/60 backdrop-blur-md rounded-lg p-0.5 ring-1 ring-white/10 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button
-                            type="button"
-                            onClick={() => handleOrderChange(banner, "up")}
-                            disabled={index === 0}
-                            className="p-1 text-white/80 hover:text-white disabled:opacity-30"
-                            title="Yukarı taşı"
-                          >
-                            <ArrowUp className="size-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOrderChange(banner, "down")}
-                            disabled={index === banners.length - 1}
-                            className="p-1 text-white/80 hover:text-white disabled:opacity-30"
-                            title="Aşağı taşı"
-                          >
-                            <ArrowDown className="size-3.5" />
-                          </button>
-                        </div>
-
-                        {/* Banner Başlığı */}
-                        {banner.title && (
-                          <div className="absolute bottom-2 left-3 right-3 truncate">
-                            <span className="text-xs font-semibold text-white drop-shadow-md">
-                              {banner.title}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Bilgiler & Tıklama Aksiyonu */}
-                      <div className="p-4 space-y-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <span className="text-[11px] font-medium uppercase tracking-wider text-muted">
-                              Tıklama Hedefi
-                            </span>
-                            <div className="mt-1 flex items-center gap-1.5">
-                              {renderTargetIcon(banner.target_type)}
-                              <span className="text-sm font-semibold text-ink">
-                                {targetConfig.label}
-                              </span>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => handleToggleActive(banner)}
-                            className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ring-1 ${
-                              banner.is_active
-                                ? "bg-lime-500/10 text-lime-700 dark:text-lime-400 ring-lime-500/30 hover:bg-lime-500/20"
-                                : "bg-shell text-muted ring-line hover:text-ink"
-                            }`}
-                          >
-                            {banner.is_active ? "Yayından Al" : "Yayına Al"}
-                          </button>
-                        </div>
-
-                        {/* Hedef Değer Varsa Göster */}
-                        {banner.target_value && (
-                          <div className="rounded-xl bg-card px-3 py-2 text-xs font-mono text-muted ring-1 ring-line/40 truncate flex items-center gap-2">
-                            <LinkIcon className="size-3 shrink-0 text-muted" />
-                            <span className="truncate">{banner.target_value}</span>
-                          </div>
-                        )}
-                      </div>
+            ) : (
+              <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {passive.map((b) => (
+                  <li key={b.id} className="flex flex-col rounded-2xl bg-card p-3">
+                    <BannerImage banner={b} className="opacity-75" />
+                    <div className="flex-1 px-1 pb-3 pt-3">
+                      <BannerInfo banner={b} />
+                      <p className="mt-1 text-xs text-muted">{addedOn(b)} tarihinde eklendi</p>
                     </div>
-
-                    {/* Aksiyon Butonları */}
-                    <div className="flex items-center justify-end gap-1.5 border-t border-line/40 p-3 bg-card/40">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => openEditModal(banner)}
-                        className="h-8 gap-1 text-xs"
-                      >
-                        <Edit2 className="size-3" />
-                        Düzenle
+                    <div className="flex items-center gap-1.5">
+                      <Button variant="primary" size="md" className="flex-1" onClick={() => setActive(b, true)}>
+                        Yayına al
                       </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setDeleteTarget(banner)}
-                        className="h-8 gap-1 text-xs text-bad hover:bg-bad/10 hover:border-bad/30"
-                      >
-                        <Trash2 className="size-3" />
-                        Sil
-                      </Button>
+                      <IconAction label={`Düzenle: ${nameOf(b)}`} icon={Pencil} onClick={() => setForm({ banner: b })} />
+                      <IconAction label={`Sil: ${nameOf(b)}`} icon={Trash2} danger onClick={() => setToDelete(b)} />
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Panel>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
       </div>
 
-      {/* BANNER EKLE / DÜZENLE MODAL */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-2xl max-h-[92vh] flex flex-col rounded-3xl bg-card p-5 sm:p-6 shadow-2xl ring-1 ring-line overflow-hidden">
-            {/* Modal Başlık */}
-            <div className="flex items-center justify-between pb-4 border-b border-line">
-              <div>
-                <h3 className="text-lg font-bold tracking-tight text-ink">
-                  {editingBanner ? "Bannerı Düzenle" : "Yeni Banner Ekle"}
-                </h3>
-                <p className="text-xs text-muted mt-0.5">
-                  1200x400 banner görseli ve tıklandığında açılacak hedef sayfayı belirleyin.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-full p-1.5 text-muted hover:bg-shell hover:text-ink transition-colors"
+      {form ? (
+        <BannerFormSheet
+          key={form.banner?.id ?? "new"}
+          banner={form.banner}
+          nextOrder={nextOrder}
+          onClose={() => setForm(null)}
+          onSaved={handleSaved}
+        />
+      ) : null}
+
+      <Sheet
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        busy={deleting}
+        variant="center"
+        title="Banner silinsin mi?"
+        footer={
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            {toDelete?.is_active ? (
+              <Button
+                variant="secondary"
+                size="md"
+                disabled={deleting}
+                onClick={() => {
+                  setActive(toDelete, false);
+                  setToDelete(null);
+                }}
               >
-                <X className="size-5" />
-              </button>
-            </div>
-
-            {/* Modal Form İçerik (Kaydırılabilir) */}
-            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto py-4 space-y-5 pr-1">
-              {/* 1. 1200x400 Görsel Yükleme & Önizleme Alanı */}
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5 uppercase tracking-wider">
-                  Banner Görseli (1200 × 400 px) <span className="text-bad">*</span>
-                </label>
-
-                {/* Önizleme Alanı */}
-                <div className="relative aspect-[3/1] w-full overflow-hidden rounded-2xl bg-zinc-900 ring-2 ring-[#84CC16]/30 shadow-inner flex items-center justify-center group">
-                  {imagePreview ? (
-                    <>
-                      <img
-                        src={imagePreview}
-                        alt="Önizleme"
-                        className="h-full w-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="bg-black/80 text-white border-white/20 hover:bg-black"
-                        >
-                          Görseli Değiştir
-                        </Button>
-                      </div>
-                    </>
-                  ) : (
-                    <div
-                      onClick={() => fileInputRef.current?.click()}
-                      className="flex flex-col items-center justify-center p-4 text-center cursor-pointer hover:bg-zinc-800/80 transition-colors w-full h-full"
-                    >
-                      <UploadCloud className="size-8 text-[#84CC16] animate-bounce" />
-                      <p className="mt-2 text-xs sm:text-sm font-semibold text-zinc-200">
-                        1200x400 Banner Görseli Seç veya Sürükle
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-zinc-400">
-                        PNG, JPG, WebP formatları (Maks. 5MB)
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Oran Rozeti */}
-                  <span className="absolute bottom-2 right-2 rounded-full bg-black/70 backdrop-blur-md px-2 py-0.5 text-[10px] font-medium text-white/90">
-                    3:1 Oran (1200x400)
-                  </span>
-                </div>
-
-                {/* Boyut Bilgisi / İpucu */}
-                {imageDimensions && (
-                  <div className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-                    <CheckCircle2 className="size-3.5 text-[#84CC16]" />
-                    <span>
-                      Görsel boyutu: <strong className="text-ink">{imageDimensions.width} × {imageDimensions.height} px</strong>
-                      {Math.abs(imageDimensions.width / imageDimensions.height - 3) > 0.2 && (
-                        <span className="text-warn ml-1">
-                          (Uyarı: 3:1 oranından farklı, kenarlardan kırpılabilir)
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                )}
-
-                {/* Gizli Dosya Seçici */}
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  accept="image/png,image/jpeg,image/webp,image/jpg"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleFileSelect(file);
-                  }}
-                />
-
-                {/* Alternatif: Doğrudan URL Girişi */}
-                <div className="mt-3">
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-muted">Veya doğrudan görsel URL'si girin:</span>
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="text-[#84CC16] hover:underline font-medium text-xs"
-                    >
-                      Dosyadan Seç
-                    </button>
-                  </div>
-                  <input
-                    type="url"
-                    value={imageUrl}
-                    onChange={(e) => {
-                      setImageUrl(e.target.value);
-                      if (!uploadFile) setImagePreview(e.target.value);
-                    }}
-                    placeholder="https://... (Örn: R2 veya CDN URL'si)"
-                    className="w-full rounded-xl bg-shell px-3 py-2 text-xs text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#84CC16]"
-                  />
-                </div>
-              </div>
-
-              {/* 2. Banner Başlığı (Opsiyonel / Admin Referansı) */}
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-1.5">
-                  Banner Başlığı / Notu (Opsiyonel)
-                </label>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Örn: Bahar Takas Festivali, Keşfet Kampanyası..."
-                  className="w-full rounded-xl bg-shell px-3.5 py-2.5 text-sm text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#84CC16]"
-                />
-              </div>
-
-              {/* 3. Tıklama Aksiyonu / Hedef Sayfa (User Requirement: Mesela Profil, Keşfet vb.) */}
-              <div>
-                <label className="block text-xs font-semibold text-ink mb-2 uppercase tracking-wider">
-                  Kullanıcı Tıklayınca Hangi Sayfaya Gitsin? <span className="text-bad">*</span>
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(Object.keys(TARGET_TYPE_LABELS) as BannerTargetType[]).map((type) => {
-                    const item = TARGET_TYPE_LABELS[type];
-                    const selected = targetType === type;
-                    return (
-                      <div
-                        key={type}
-                        onClick={() => setTargetType(type)}
-                        className={`flex items-start gap-3 rounded-xl p-3 cursor-pointer ring-1 transition-all ${
-                          selected
-                            ? "bg-lime-500/10 ring-2 ring-[#84CC16] text-ink"
-                            : "bg-shell/40 ring-line/50 hover:bg-shell/70 text-muted"
-                        }`}
-                      >
-                        <div className="mt-0.5 shrink-0">{renderTargetIcon(type)}</div>
-                        <div className="flex-1 min-w-0">
-                          <p className={`text-xs font-semibold ${selected ? "text-ink" : "text-ink/80"}`}>
-                            {item.label}
-                          </p>
-                          <p className="text-[11px] text-muted leading-tight mt-0.5">
-                            {item.description}
-                          </p>
-                        </div>
-                        {selected && (
-                          <div className="size-4 rounded-full bg-[#84CC16] flex items-center justify-center shrink-0">
-                            <Check className="size-3 text-black stroke-[3]" />
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 4. Hedef Değer Girişi (İlan ID veya Web Linki Gerekiyorsa) */}
-              {TARGET_TYPE_LABELS[targetType]?.requiresValue && (
-                <div className="animate-in fade-in slide-in-from-top-1 duration-150">
-                  <label className="block text-xs font-semibold text-ink mb-1.5">
-                    {targetType === "listing_detail" ? "İlan ID'si (UUID)" : "Web Adresi (URL)"} <span className="text-bad">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={targetValue}
-                    onChange={(e) => setTargetValue(e.target.value)}
-                    placeholder={TARGET_TYPE_LABELS[targetType]?.placeholder}
-                    required
-                    className="w-full rounded-xl bg-shell px-3.5 py-2.5 text-sm font-mono text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#84CC16]"
-                  />
-                  <p className="mt-1 text-[11px] text-muted">
-                    {targetType === "listing_detail"
-                      ? "Kullanıcı banner'a bastığında bu ilanın detay ekranı açılır."
-                      : "Kullanıcı banner'a bastığında bu web bağlantısı harici tarayıcıda açılır."}
-                  </p>
-                </div>
-              )}
-
-              {/* 5. Sıralama & Aktiflik */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-line/40">
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1.5">
-                    Görüntülenme Sırası
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={displayOrder}
-                    onChange={(e) => setDisplayOrder(parseInt(e.target.value) || 1)}
-                    className="w-full rounded-xl bg-shell px-3.5 py-2.5 text-sm text-ink ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-[#84CC16]"
-                  />
-                  <span className="text-[11px] text-muted">Küçük numaralı bannerlar önce gösterilir</span>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-ink mb-1.5">
-                    Yayın Durumu
-                  </label>
-                  <div className="flex items-center gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsActive(!isActive)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                        isActive ? "bg-[#84CC16]" : "bg-zinc-600"
-                      }`}
-                    >
-                      <span
-                        className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
-                          isActive ? "translate-x-5" : "translate-x-0"
-                        }`}
-                      />
-                    </button>
-                    <span className="text-xs font-medium text-ink">
-                      {isActive ? "Aktif (Yayında)" : "Pasif (Gizli)"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Modal Aksiyon Butonları */}
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-line">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setModalOpen(false)}
-                  disabled={submitting}
-                >
-                  İptal
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={submitting || isUploading}
-                  className="bg-[#84CC16] hover:bg-[#72b013] text-black font-semibold min-w-[120px]"
-                >
-                  {submitting ? (
-                    <RefreshCw className="size-4 animate-spin mr-2" />
-                  ) : null}
-                  {editingBanner ? "Güncelle" : "Bannerı Kaydet"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* SİLME ONAY MODALI */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl ring-1 ring-line space-y-4">
-            <div className="flex items-center gap-3 text-bad">
-              <div className="p-2.5 rounded-full bg-bad/10">
-                <Trash2 className="size-5" />
-              </div>
-              <h3 className="text-base font-bold text-ink">Bannerı Silmek İstiyor musunuz?</h3>
-            </div>
-            <p className="text-xs sm:text-sm text-muted">
-              Bu banner mobil uygulama anasayfasından kaldırılacak ve geri alınamaz.
-            </p>
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <Button variant="outline" size="sm" onClick={() => setDeleteTarget(null)}>
+                Yalnızca yayından kaldır
+              </Button>
+            ) : (
+              <Button variant="secondary" size="md" disabled={deleting} onClick={() => setToDelete(null)}>
                 Vazgeç
               </Button>
-              <Button
-                size="sm"
-                onClick={handleDelete}
-                className="bg-bad-solid hover:bg-bad-solid/90 text-white font-semibold"
+            )}
+            <Button variant="destructive" size="md" disabled={deleting} onClick={() => void confirmDelete()}>
+              {deleting ? <Loader2 className="size-4 animate-spin" /> : null}
+              Kalıcı olarak sil
+            </Button>
+          </div>
+        }
+      >
+        {toDelete ? (
+          <div className="space-y-3">
+            <BannerImage banner={toDelete} />
+            <p className="text-sm text-ink">
+              {toDelete.is_active ? "Bu banner şu an yayında. " : ""}
+              Silersen görseli de silinir ve geri getirilemez.
+            </p>
+          </div>
+        ) : null}
+      </Sheet>
+    </AdminShell>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Yayındakiler: tutamaçla sürüklenerek ya da ok tuşlarıyla sıralanır   */
+/* ------------------------------------------------------------------ */
+
+interface DragState {
+  id: string;
+  from: number;
+  to: number;
+  dy: number;
+}
+
+function LiveList({
+  banners,
+  onReorder,
+  onEdit,
+  onUnpublish,
+  onDelete,
+}: {
+  banners: Banner[];
+  onReorder: (ids: string[]) => void;
+  onEdit: (b: Banner) => void;
+  onUnpublish: (b: Banner) => void;
+  onDelete: (b: Banner) => void;
+}) {
+  const list = useRef<HTMLOListElement>(null);
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const [shift, setShift] = useState(0);
+  const [announcement, setAnnouncement] = useState("");
+  const stopDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDrag.current?.(), []);
+
+  const move = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= banners.length) return;
+    const ids = banners.map((b) => b.id);
+    const [id] = ids.splice(from, 1);
+    ids.splice(to, 0, id);
+    onReorder(ids);
+    setAnnouncement(`${nameOf(banners[from])} ${to + 1}. sıraya taşındı.`);
+  };
+
+  const startDrag = (e: React.PointerEvent, from: number) => {
+    if (e.button !== 0 || !list.current || banners.length < 2 || stopDrag.current) return;
+    e.preventDefault();
+    const pointerId = e.pointerId;
+    const startY = e.clientY + window.scrollY;
+    const rows = Array.from(list.current.children).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, height: r.height };
+    });
+    const own = rows[from];
+    const gap = rows[1].top - rows[0].top - rows[0].height;
+    let to = from;
+    setShift(own.height + gap);
+    setDrag({ id: banners[from].id, from, to, dy: 0 });
+
+    const onMove = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      const dy = ev.clientY + window.scrollY - startY;
+      // Bir satırın ortasını geçince onun yerine geçer
+      to = from;
+      rows.forEach((r, i) => {
+        const middle = r.top + r.height / 2;
+        if (i > from && own.top + own.height + dy > middle) to = i;
+        if (i < from && own.top + dy < middle) to = Math.min(to, i);
+      });
+      setDrag({ id: banners[from].id, from, to, dy });
+    };
+    const finish = (commit: boolean) => {
+      stopDrag.current?.();
+      setDrag(null);
+      if (commit) move(from, to);
+    };
+    const onUp = (ev: PointerEvent) => ev.pointerId === pointerId && finish(true);
+    const onCancel = (ev: PointerEvent) => ev.pointerId === pointerId && finish(false);
+    const onKey = (ev: KeyboardEvent) => ev.key === "Escape" && finish(false);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("keydown", onKey);
+    stopDrag.current = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("keydown", onKey);
+      stopDrag.current = null;
+    };
+  };
+
+  const moveByKey = (e: React.KeyboardEvent, from: number) => {
+    const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+    if (!step || drag) return;
+    e.preventDefault();
+    const id = banners[from].id;
+    move(from, from + step);
+    // Satır yer değiştirince odak tutamaçta kalsın
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-handle="${id}"]`)?.focus());
+  };
+
+  const offset = (i: number) => {
+    if (!drag) return undefined;
+    if (i === drag.from) return `translateY(${drag.dy}px)`;
+    if (i > drag.from && i <= drag.to) return `translateY(${-shift}px)`;
+    if (i < drag.from && i >= drag.to) return `translateY(${shift}px)`;
+    return undefined;
+  };
+
+  return (
+    <div className="min-w-0 lg:order-first">
+      {banners.length > 1 ? (
+        <p className="mb-3 text-xs text-muted">Sırayı değiştirmek için soldaki tutamaçtan sürükle.</p>
+      ) : null}
+      <ol ref={list} className={cn("space-y-3", drag && "select-none")}>
+        {banners.map((b, i) => {
+          const dragging = drag?.id === b.id;
+          return (
+            <li
+              key={b.id}
+              style={{ transform: offset(i) }}
+              className={cn(
+                "relative flex gap-2 rounded-2xl bg-card p-3 pl-1.5",
+                drag && !dragging && "transition-transform duration-200",
+                dragging && "z-10 shadow-xl shadow-black/15",
+              )}
+            >
+              <button
+                type="button"
+                data-handle={b.id}
+                disabled={banners.length < 2}
+                onPointerDown={(e) => startDrag(e, i)}
+                onKeyDown={(e) => moveByKey(e, i)}
+                aria-label={`${nameOf(b)}, ${i + 1}. sırada. Yerini yukarı ve aşağı ok tuşlarıyla değiştir`}
+                className={cn(
+                  "flex w-9 shrink-0 touch-none flex-col items-center justify-center gap-1 rounded-xl text-muted outline-none focus-visible:ring-2 focus-visible:ring-forest",
+                  banners.length > 1 && "hover:bg-shell hover:text-ink",
+                  banners.length > 1 && (dragging ? "!cursor-grabbing" : "!cursor-grab"),
+                )}
               >
-                Evet, Sil
-              </Button>
-            </div>
+                <span className="text-sm font-semibold tabular-nums text-ink">{i + 1}</span>
+                {banners.length > 1 ? <GripVertical className="size-4" /> : null}
+              </button>
+              <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:gap-4">
+                <BannerImage banner={b} className="sm:w-72 sm:shrink-0 sm:self-center" />
+                <div className="flex min-w-0 flex-1 flex-col justify-between gap-3">
+                  <BannerInfo banner={b} />
+                  <div className="flex items-center gap-1">
+                    <Button variant="secondary" size="sm" className="mr-auto" onClick={() => onUnpublish(b)}>
+                      Yayından kaldır
+                    </Button>
+                    <IconAction label={`Düzenle: ${nameOf(b)}`} icon={Pencil} onClick={() => onEdit(b)} />
+                    <IconAction label={`Sil: ${nameOf(b)}`} icon={Trash2} danger onClick={() => onDelete(b)} />
+                  </div>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="sr-only" aria-live="polite">
+        {announcement}
+      </p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Uygulama önizlemesi: gerçek sırayla ve aynı hızda döner              */
+/* ------------------------------------------------------------------ */
+
+function AppPreview({ banners }: { banners: Banner[] }) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(
+    () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const count = banners.length;
+  const shown = Math.min(index, count - 1);
+
+  useEffect(() => {
+    if (paused || count < 2) return;
+    const t = setTimeout(() => setIndex((shown + 1) % count), SLIDE_MS);
+    return () => clearTimeout(t);
+  }, [paused, count, shown]);
+
+  return (
+    <section aria-label="Uygulamadaki görünüm" className="min-w-0 rounded-2xl bg-card p-4 lg:sticky lg:top-6">
+      <div className="mb-3 flex h-8 items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-ink">Uygulamadaki görünüm</h2>
+        {count > 1 ? (
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            aria-label={paused ? "Önizlemeyi oynat" : "Önizlemeyi durdur"}
+            className="grid size-8 place-items-center rounded-lg text-muted hover:bg-shell hover:text-ink"
+          >
+            {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+          </button>
+        ) : null}
+      </div>
+      <div className="overflow-hidden rounded-xl bg-shell">
+        <div
+          className="flex transition-transform duration-500 ease-out"
+          style={{ transform: `translateX(-${shown * 100}%)` }}
+        >
+          {banners.map((b, i) => (
+            <img
+              key={b.id}
+              src={b.image_url}
+              alt={nameOf(b)}
+              aria-hidden={i !== shown}
+              draggable={false}
+              className="aspect-[3/1] w-full shrink-0 object-cover"
+            />
+          ))}
+        </div>
+      </div>
+      {count > 1 ? (
+        <div className="mt-1 flex justify-center">
+          {banners.map((b, i) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setIndex(i)}
+              aria-label={`${i + 1}. bannerı göster`}
+              aria-current={i === shown}
+              className="grid h-7 min-w-6 place-items-center"
+            >
+              <span
+                className={cn(
+                  "h-1.5 rounded-full transition-all",
+                  i === shown ? "w-5 bg-forest" : "w-1.5 bg-muted/40",
+                )}
+              />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <p className="mt-2 text-xs text-muted">
+        {count > 1 ? "Bannerlar 6 saniyede bir, bu sırayla değişir." : "Tek banner olduğu için sabit durur."}
+      </p>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Ortak parçalar                                                      */
+/* ------------------------------------------------------------------ */
+
+function BannerImage({ banner, className }: { banner: Banner; className?: string }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const box = cn("aspect-[3/1] w-full rounded-xl bg-shell", className);
+  if (failedUrl === banner.image_url) {
+    return (
+      <div className={cn(box, "grid place-items-center text-xs text-muted")}>
+        <span>Görsel açılamadı</span>
+      </div>
+    );
+  }
+  return (
+    <img
+      src={banner.image_url}
+      alt={nameOf(banner)}
+      loading="lazy"
+      draggable={false}
+      onError={() => setFailedUrl(banner.image_url)}
+      className={cn(box, "object-cover")}
+    />
+  );
+}
+
+function BannerInfo({ banner }: { banner: Banner }) {
+  const listing = useAdminStore((s) =>
+    banner.target_type === "listing_detail" ? s.listings.find((l) => l.id === banner.target_value) : undefined,
+  );
+  const target = TARGET_TYPE_LABELS[banner.target_type] ?? TARGET_TYPE_LABELS.none;
+  const detail = listing?.title ?? banner.target_value;
+  return (
+    <div className="min-w-0">
+      <p className={cn("truncate text-sm font-semibold", banner.title.trim() ? "text-ink" : "text-muted")}>
+        {nameOf(banner)}
+      </p>
+      <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
+        <BannerTargetIcon type={banner.target_type} className="size-3.5 shrink-0" />
+        <span className="truncate" title={detail ?? undefined}>
+          {target.requiresValue && detail ? detail.replace(/^https?:\/\//, "") : target.label}
+        </span>
+      </p>
+    </div>
+  );
+}
+
+function IconAction({
+  label,
+  icon: Icon,
+  onClick,
+  danger,
+}: {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  onClick: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={danger ? "Sil" : "Düzenle"}
+      className={cn(
+        "grid size-10 shrink-0 place-items-center rounded-xl text-muted outline-none transition-colors focus-visible:ring-2 focus-visible:ring-forest",
+        danger ? "hover:bg-bad-soft hover:text-bad" : "hover:bg-shell hover:text-ink",
+      )}
+    >
+      <Icon className="size-4" />
+    </button>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div role="status" aria-label="Bannerlar yükleniyor" className="space-y-3">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="flex animate-pulse gap-4 rounded-2xl bg-card p-3">
+          <div className="aspect-[3/1] w-full rounded-xl bg-shell sm:w-72" />
+          <div className="hidden flex-1 space-y-2 py-1 sm:block">
+            <div className="h-4 w-40 rounded bg-shell" />
+            <div className="h-3 w-28 rounded bg-shell" />
           </div>
         </div>
-      )}
-    </AdminShell>
+      ))}
+    </div>
   );
 }
